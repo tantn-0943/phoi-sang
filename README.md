@@ -67,6 +67,10 @@ js/audio.js       âm thanh màn trập tổng hợp
 models/movenet.json  MoveNet SinglePose Lightning v4 (graph model + trọng số base64)
 ```
 
+## Giấy phép
+
+Mã nguồn của Phơi Sáng phát hành theo giấy phép [MIT](LICENSE). Các mô hình, bầu trời, texture và thư viện bên thứ ba bên dưới giữ giấy phép riêng của chúng.
+
 ## Bản quyền bên thứ ba
 
 - Mẫu anime trong `models/vrm/`: VRM1_Constraint_Twist_Sample © 2022 pixiv Inc., [VRM Public License 1.0](https://vrm.dev/licenses/1.0/) (cho phép phân phối lại, chỉnh sửa, thương mại; không cần ghi công), xem `models/vrm/LICENSE-VRM.md`. Nạp bằng [@pixiv/three-vrm](https://github.com/pixiv/three-vrm) 3.5.1 (MIT).
