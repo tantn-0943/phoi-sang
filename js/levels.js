@@ -1,15 +1,16 @@
 // Levels: a scene, a brief, objectives the scorer checks, and paid hints.
-export const HINT_COST = [5, 10, 15];
+export const HINT_COST = [5, 10, 15, 20];
+export const SPOT_HINT = 3; // index of the paid "good camera positions" hint
 
 export const LEVELS = [
   {
-    id: 'p1', cat: 'portrait', scene: 'park', title: 'Chân dung giờ vàng', model: 'linh', pose: 'contrapposto',
-    brief: 'Nắng chiều xiên thấp. Chụp Linh nửa người hoặc ba phần tư, mắt thật nét, hậu cảnh hàng cây mờ thành mảng màu.',
+    id: 'p1', cat: 'portrait', scene: 'park', title: 'Chân dung giờ vàng', model: 'rb-lan', pose: 'contrapposto',
+    brief: 'Nắng chiều xiên thấp. Chụp Lan nửa người hoặc ba phần tư, mắt thật nét, hậu cảnh hàng cây mờ thành mảng màu.',
     objectives: [
       { id: 'faceVisible', text: 'Thấy rõ mặt mẫu' },
       { id: 'eyeSharp', text: 'Mắt mẫu nét (nhòe ≤ 2 px)', max: 2 },
       { id: 'bgBlur', text: 'Hậu cảnh mờ (vòng nhòe ≥ 9 px)', min: 9 },
-      { id: 'thirds', text: 'Mắt hoặc mặt nằm gần đường 1/3' },
+      { id: 'thirds', text: 'Bố cục có chủ đích: đường 1/3, tỷ lệ vàng hoặc chính giữa cân đối' },
       { id: 'faceExposure', text: 'Mặt đủ sáng, không cháy', lo: 0.37, hi: 0.78 },
     ],
     hints: [
@@ -19,7 +20,7 @@ export const LEVELS = [
     ],
   },
   {
-    id: 'p2', cat: 'portrait', scene: 'park', title: 'Ngược sáng viền tóc', model: 'mai', pose: 'overShoulder',
+    id: 'p2', cat: 'portrait', scene: 'park', title: 'Ngược sáng viền tóc', model: 'rb-lan', pose: 'overShoulder',
     brief: 'Đưa mặt trời ra sau lưng mẫu để tóc và vai có viền sáng, nhưng mặt vẫn phải đủ sáng.',
     objectives: [
       { id: 'backlit', text: 'Mặt trời ở phía sau mẫu (ngược sáng)' },
@@ -34,8 +35,8 @@ export const LEVELS = [
     ],
   },
   {
-    id: 'p3', cat: 'portrait', scene: 'park', title: 'Đóng băng bước đi', model: 'minh', walking: true,
-    brief: 'Minh đi bộ đều trên lối sỏi. Bắt trọn một bước chân, toàn thân sắc nét, không nhòe chuyển động.',
+    id: 'p3', cat: 'portrait', scene: 'park', title: 'Đóng băng bước đi', model: 'rb-huy', walking: true,
+    brief: 'Huy đi bộ đều trên lối sỏi. Bắt trọn một bước chân, toàn thân sắc nét, không nhòe chuyển động.',
     objectives: [
       { id: 'freeze', text: 'Không nhòe chuyển động (≤ 1.5 px)', max: 1.5 },
       { id: 'eyeSharp', text: 'Mặt nét dù mẫu đang di chuyển (≤ 3 px)', max: 3 },
@@ -48,7 +49,7 @@ export const LEVELS = [
     ],
   },
   {
-    id: 'p4', cat: 'portrait', scene: 'night', title: 'Chân dung đèn lồng', model: 'hana', pose: 'thinking',
+    id: 'p4', cat: 'portrait', scene: 'night', title: 'Chân dung đèn lồng', model: 'rb-lan', pose: 'thinking',
     brief: 'Phố đêm chỉ khoảng EV 4.5. Chụp cầm tay sao cho mặt nét, đủ sáng và hàng đèn lồng phía sau tan thành bokeh.',
     objectives: [
       { id: 'eyeSharp', text: 'Mắt nét khi cầm tay (≤ 2.5 px)', max: 2.5 },
@@ -63,7 +64,7 @@ export const LEVELS = [
     ],
   },
   {
-    id: 'p5', cat: 'portrait', scene: 'studio', title: 'Chân dung studio cổ điển', model: 'khoa', pose: 'stand',
+    id: 'p5', cat: 'portrait', scene: 'studio', title: 'Chân dung studio cổ điển', model: 'rb-quan', pose: 'stand',
     brief: 'Ánh sáng Rembrandt, nền xám. Chụp đầu và vai với tiêu cự chân dung, cả hai mắt cùng nét.',
     objectives: [
       { id: 'focal', text: 'Tiêu cự tương đương 70–135mm', lo: 70, hi: 135 },
@@ -79,8 +80,8 @@ export const LEVELS = [
     ],
   },
   {
-    id: 'p6', cat: 'portrait', scene: 'beach', title: 'Bóng đổ hoàng hôn', model: 'hana', pose: 'joy',
-    brief: 'Đặt Hà trước mặt trời đang lặn. Mẫu thành bóng đen sắc nét, bầu trời giữ được màu cam rực.',
+    id: 'p6', cat: 'portrait', scene: 'beach', title: 'Bóng đổ hoàng hôn', model: 'rb-lan', pose: 'joy',
+    brief: 'Đặt Lan trước mặt trời đang lặn. Mẫu thành bóng đen sắc nét, bầu trời giữ được màu cam rực.',
     objectives: [
       { id: 'silhouette', text: 'Mẫu tối thành bóng, trời sáng rõ' },
       { id: 'sunInFrame', text: 'Mặt trời hoặc vùng trời rực nhất trong khung' },
@@ -158,11 +159,11 @@ export const LEVELS = [
 ];
 
 export const FREE_LEVELS = [
-  { id: 'free-park', scene: 'park', model: 'linh', pose: 'stand' },
-  { id: 'free-beach', scene: 'beach', model: 'hana', pose: 'joy' },
-  { id: 'free-lake', scene: 'lake', model: 'mai', pose: 'stand' },
-  { id: 'free-night', scene: 'night', model: 'minh', pose: 'armsCrossed' },
-  { id: 'free-studio', scene: 'studio', model: 'linh', pose: 'hairTouch' },
+  { id: 'free-park', scene: 'park', model: 'rb-lan', pose: 'stand' },
+  { id: 'free-beach', scene: 'beach', model: 'rb-lan', pose: 'joy' },
+  { id: 'free-lake', scene: 'lake', model: 'rb-huy', pose: 'stand' },
+  { id: 'free-night', scene: 'night', model: 'rb-quan', pose: 'armsCrossed' },
+  { id: 'free-studio', scene: 'studio', model: 'rb-lan', pose: 'hairTouch' },
 ].map(l => ({
   ...l, cat: 'free', free: true, title: 'Tự do', objectives: [],
   brief: 'Không có nhiệm vụ. Thử ống kính, ánh sáng và dáng mẫu tùy ý.',

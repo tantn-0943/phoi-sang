@@ -12,7 +12,7 @@ python3 -m http.server 8000
 # mở http://localhost:8000
 ```
 
-Lần đầu mở cần mạng để tải three.js (0.160.0) và TensorFlow.js (4.22.0) từ jsDelivr. Model MoveNet nằm sẵn trong `models/movenet.json`.
+Lần đầu mở cần mạng để tải three.js (0.160.0), TensorFlow.js (4.22.0) và ez-tree (1.1.0) từ jsDelivr. Mỗi bầu trời HDRI nặng khoảng 15 MB, tải khi vào cảnh lần đầu. Model MoveNet nằm sẵn trong `models/movenet.json`.
 
 ## Nội dung
 
@@ -21,8 +21,13 @@ Lần đầu mở cần mạng để tải three.js (0.160.0) và TensorFlow.js 
   - iPhone 15 Pro: ống 0.5×/1×/2×/3×, chế độ Ảnh/Chân dung/Ban đêm/Pro, Smart HDR, phơi sáng dài kiểu Live.
 - **Mô phỏng**: độ sâu trường ảnh theo thấu kính mỏng với kích thước cảm biến thật; ảnh chụp được cộng dồn nhiều khung trong thời gian mở màn trập (nhòe do rung tay và chuyển động); nhiễu theo ISO; cân bằng trắng theo Kelvin; nhiễu xạ ở khẩu nhỏ.
 - **Bối cảnh**: công viên giờ vàng, biển hoàng hôn, hồ núi có thác, phố đêm đèn lồng, studio.
-- **Màn chơi**: 6 chân dung, 4 phong cảnh/đường phố và chế độ tự do. Gợi ý 3 mức, mở gợi ý trừ 5/10/15 điểm.
-- **Người mẫu**: 5 mẫu dựng theo tham số, 12 tư thế kèm hướng dẫn tạo dáng.
+- **Màn chơi**: 6 chân dung, 4 phong cảnh/đường phố và chế độ tự do. Gợi ý chữ 3 mức (−5/−10/−15 điểm) và bản đồ góc chụp đẹp (−20 điểm).
+- **Người mẫu**: 3 mẫu tả thực (Microsoft Rocketbox: Lan, Huy, Quân) có biểu cảm cười, chớp mắt, nhìn theo máy; thêm 5 mẫu dựng theo tham số và mẫu tạo từ ảnh. 12 tư thế kèm hướng dẫn tạo dáng.
+- **Ánh sáng môi trường**: mỗi cảnh sinh bản đồ môi trường từ chính bầu trời hoặc softbox, nên da, mắt, tóc bắt sáng đúng hướng nắng/đèn.
+- **Phong cảnh tả thực**: bầu trời chụp thật (HDRI 4K Poly Haven, cắt phần trên chân trời) được xoay cho mặt trời khớp hướng nắng của cảnh; độ cao và màu nắng, màu sương lấy từ ảnh. Cây sinh bằng ez-tree (thân, cành, vỏ và lá thật, lá đung đưa theo gió, nhân bản hàng loạt); cây xa là impostor chụp từ chính các cây đó; bụi cây, hoa, cụm cỏ có texture thật; mặt đất trộn texture cỏ/đất/đá theo lối đi, độ dốc và độ cao.
+- **Thao tác như Canon 800D thật** (bật trong bảng máy): vòng xoay chế độ đúng thứ tự, vòng xoay chính, nút Av± (đổi khẩu ở M, bù sáng ở P/Tv/Av), nút ISO, màn Quick Control, phím ▲ WB / ▼ Picture Style / ◀ Drive / ▶ AF, 45 điểm AF và 4 chế độ vùng AF, khóa AE, xem trước độ sâu trường ảnh, hẹn giờ 2/10 giây. Kính ngắm quang học không mô phỏng phơi sáng, luôn ở khẩu mở hết, phủ 95%, thang đo ±2; Live View thang ±3. Theo sách hướng dẫn chính hãng của Canon.
+- **Bản đồ góc chụp đẹp** (gợi ý −20 điểm): tìm nhiều kiểu chụp khác nhau quanh mẫu (nửa người nắng xiên, cận mặt, toàn thân góc thấp, ngược sáng, tiền cảnh mờ, toàn cảnh, bóng đổ, short/broad light trong studio) và điểm đặt máy cho phong cảnh; hiện cột đánh dấu trong cảnh 3D, bản đồ nhìn từ trên, nút đi tới và áp dụng cài đặt.
+- **Sổ tay mẹo**: 60 mẹo của nhiếp ảnh gia, Canon, Apple kèm link nguồn; sau mỗi tấm, game chọn mẹo đúng lỗi vừa mắc. Chấm bố cục chấp nhận nhiều kiểu đúng (1/3, tỷ lệ vàng, chính giữa cân đối, toàn cảnh).
 
 ## Phòng AI (chạy trên máy)
 
@@ -48,6 +53,11 @@ js/levels.js      màn chơi, nhiệm vụ, gợi ý
 js/scoring.js     chấm điểm ảnh
 js/ai.js          đặc trưng ảnh, bộ học, MoveNet, nâng 2D→3D, phân tích ảnh người
 js/lab.js         giao diện Phòng AI
+js/nature.js      cây ez-tree nhân bản, impostor cây xa, cỏ, hoa, texture mặt đất
+js/realmodel.js   mẫu tả thực Rocketbox, chuyển tư thế từ bộ xương ẩn sang khung xương Biped
+js/body800d.js    thao tác thân máy Canon 800D
+js/spots.js       bản đồ góc chụp đẹp
+js/tips.js        sổ tay mẹo và huấn luyện sau mỗi tấm
 js/store.js       lưu tiến độ (localStorage, và kho dữ liệu riêng khi chạy trong claude.ai)
 js/audio.js       âm thanh màn trập tổng hợp
 models/movenet.json  MoveNet SinglePose Lightning v4 (graph model + trọng số base64)
@@ -55,6 +65,11 @@ models/movenet.json  MoveNet SinglePose Lightning v4 (graph model + trọng số
 
 ## Bản quyền bên thứ ba
 
+- Mẫu người tả thực trong `models/rocketbox/`: [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox), MIT, © 2020 Microsoft; bản GLB từ [rocketbox-threejs](https://github.com/ch-bas/rocketbox-threejs) v0.1.4. Xem `models/rocketbox/LICENSE-ROCKETBOX.md`.
+- Thao tác Canon 800D theo [sách hướng dẫn EOS Rebel T7i / 800D](https://gdlp01.c-wss.com/gds/4/0300026114/01/eos-rebelt7i-800d-im-en.pdf). Mẹo trong `js/tips.js` ghi nguồn từng mục.
+
+- Bầu trời trong `models/sky/`: [Poly Haven](https://polyhaven.com) (CC0) — Belfast Sunset (Dimitrios Savva, Greg Zaal, Jarod Guest), Qwantani Sunset, Kloofendal 28d Misty (Greg Zaal). Đóng gói bằng `scripts/pack_hdri.mjs`.
+- Cây: [ez-tree](https://github.com/dgreenheck/ez-tree) 1.1.0 của Daniel Greenheck (MIT), nạp từ jsDelivr. Texture cỏ/đất và mô hình cụm cỏ, hoa trong `models/nature/` lấy từ cùng dự án, xem `models/nature/LICENSE-EZTREE.txt`.
 - [three.js](https://github.com/mrdoob/three.js) — MIT
 - [TensorFlow.js](https://github.com/tensorflow/tfjs) — Apache 2.0
 - MoveNet SinglePose Lightning v4 của Google — Apache 2.0; bản chuyển đổi TF.js lấy từ [vladmandic/human](https://github.com/vladmandic/human), đóng gói lại thành một tệp JSON.

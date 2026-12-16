@@ -232,6 +232,49 @@ input[type=range]{accent-color:var(--amber);width:100%;min-width:0}
 kbd{font-family:var(--f-mono);font-size:11.5px;border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 5px;background:var(--raise)}
 .keys{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:13px}
 
+
+/* Canon 800D body controls */
+.vf.ovf{box-shadow:0 0 0 1px #000,0 0 0 14px #050505,0 10px 40px rgba(0,0,0,.6);border-radius:3px}
+.vf.ovf::after{content:"";position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 60px 18px rgba(0,0,0,.55)}
+.vf.ovf .info{background:#000;color:#7cff8e;font-size:14px;letter-spacing:.04em;bottom:0;padding:4px 10px;text-shadow:none}
+.vf.ovf .info .meter i{background:rgba(124,255,142,.25)}.vf.ovf .info .meter i.c{background:#7cff8e}.vf.ovf .info .meter i.on{background:#7cff8e}
+.vf.ovf .tags,.vf.ovf .hist{display:none}
+.af45{position:absolute;inset:0}
+.af45 i{position:absolute;width:12px;height:10px;margin:-5px 0 0 -6px;border:1px solid rgba(255,255,255,.35)}
+.af45 i.on{border-color:rgba(255,255,255,.95)}
+#ov-body.afok .af45 i.on{border-color:var(--af);background:rgba(255,81,64,.35);box-shadow:0 0 6px rgba(255,81,64,.8)}
+.q-screen{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(92%,560px);background:rgba(8,9,10,.94);border:1px solid #333;border-radius:6px;padding:10px;pointer-events:auto;font-family:var(--f-display);color:#e9e9e9}
+.q-screen.small{width:min(80%,320px)}
+.q-head{font-size:13px;letter-spacing:.1em;color:#aaa;margin-bottom:8px}
+.q-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+.q-list{display:flex;flex-direction:column;gap:3px;max-height:260px;overflow:auto}
+.q-cell{border:1px solid #2c2c2c;border-radius:3px;padding:5px 7px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.q-cell small{font-size:10.5px;color:#8f8f8f;letter-spacing:.04em}
+.q-cell b{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.q-cell.sel{border-color:#f39c33;box-shadow:inset 0 0 0 1px #f39c33;background:rgba(243,156,51,.12)}
+.q-foot{margin-top:8px;font-size:11px;color:#8f8f8f;font-family:var(--f-body)}
+.av-hold{position:absolute;left:50%;bottom:44px;transform:translateX(-50%);background:rgba(0,0,0,.7);padding:3px 10px;border-radius:4px;font-size:12px;color:#7cff8e}
+.body800{display:flex;flex-direction:column;gap:6px}
+.body800 .top-plate,.body800 .rowb{display:flex;gap:5px;flex-wrap:wrap;align-items:stretch}
+.body800 .back{display:grid;grid-template-columns:auto 1fr;gap:8px}
+.body800 .col{display:flex;flex-direction:column;gap:5px}
+.body800 .cross{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+.cbtn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-height:36px;padding:3px 6px;border-radius:8px;border:1px solid #3a3f46;background:linear-gradient(#2a2e34,#1c1f23);font-family:var(--f-display);font-size:12px;font-weight:600;color:var(--ink)}
+.cbtn kbd{font-size:9.5px;padding:0 3px;border-bottom-width:1px;color:var(--muted)}
+.cbtn.on{border-color:var(--amber);color:var(--amber)}
+.cbtn.set{border-radius:50%;aspect-ratio:1}
+.cbtn.sm{min-height:30px;padding:2px 8px}
+.cbtn:active{transform:translateY(1px)}
+.mdial{display:flex;align-items:center;gap:3px;border:1px solid var(--line);border-radius:999px;padding:2px 4px}
+.mdial .mval{display:flex;flex-direction:column;align-items:center;min-width:64px;line-height:1.15}
+.mdial .mval b{font-family:var(--f-display);font-size:15px}
+.mdial .mval small{font-size:9.5px;color:var(--muted)}
+.tip-list{display:flex;flex-direction:column;gap:8px}
+.tip{border-left:2px solid var(--amber);padding:2px 0 2px 10px}
+.tip p{margin:0}
+.tip a{color:var(--cyan);font-size:12px;word-break:break-all}
+.tip .meta{font-size:11.5px;color:var(--muted)}
+
 @media (max-width:900px){
   body{overflow:auto}
   #shoot.active{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto}
@@ -306,6 +349,7 @@ kbd{font-family:var(--f-mono);font-size:11.5px;border:1px solid var(--line);bord
         <div class="ov" id="ov-af"><div class="afarea" id="af-area"></div><div class="afbox" id="af-box"></div></div>
         <div class="ov"><div class="level" id="ov-level"><i></i><i></i></div></div>
         <canvas class="hist ov" id="ov-hist" width="132" height="56"></canvas>
+        <div class="ov" id="ov-body"></div>
         <div class="tags ov" id="ov-tags"></div>
         <div class="vfmsg ov" id="vf-msg"></div>
         <div class="info ov" id="vf-info"></div>
@@ -324,6 +368,7 @@ kbd{font-family:var(--f-mono);font-size:11.5px;border:1px solid var(--line);bord
       <button role="tab" data-tab="avatar" aria-selected="false">Mẫu 3D từ ảnh</button>
       <button role="tab" data-tab="pose" aria-selected="false">Tư thế từ clip</button>
       <button role="tab" data-tab="library" aria-selected="false">Thư viện mẫu &amp; dáng</button>
+      <button role="tab" data-tab="tips" aria-selected="false">Sổ tay mẹo</button>
     </div>
     <div class="lab-body"><div class="wrap" id="lab-body"></div></div>
   </section>

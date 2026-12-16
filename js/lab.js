@@ -1,8 +1,10 @@
 // Phòng AI: aesthetic learners, photo-to-avatar, clip-to-pose and the saved library. All on-device.
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { el, uid, loadImageFile, drawToCanvas, clamp } from './util.js';
 import { FEATURES, extractFeatures, Learner, thumbOf, loadPoseModel, detectPose, liftTo3D, analyzeAvatar, SKELETON, poseModelLoaded } from './ai.js';
 import { Character, DEFAULT_PARAMS, PRESET_MODELS, retarget } from './character.js';
+import { TIPS, TIP_GROUPS } from './tips.js';
 
 let C = null;
 let tab = 'aesthetic';
@@ -18,7 +20,7 @@ export function openLab(t) {
   for (const b of $('lab-tabs').querySelectorAll('[data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === tab));
   const body = $('lab-body'); body.replaceChildren();
   preview.detach();
-  ({ aesthetic: () => learnerTab('aesthetic'), landscape: () => learnerTab('landscape'), avatar: avatarTab, pose: poseTab, library: libraryTab })[tab]();
+  ({ aesthetic: () => learnerTab('aesthetic'), landscape: () => learnerTab('landscape'), avatar: avatarTab, pose: poseTab, library: libraryTab, tips: tipsTab })[tab]();
 }
 
 // ------------------------------------------------------------------ 3D preview (own renderer)
@@ -29,6 +31,7 @@ const preview = (() => {
     r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.0;
     r.shadowMap.enabled = true;
     scene = new THREE.Scene(); scene.background = new THREE.Color(0x0b0c0e);
+    const pm = new THREE.PMREMGenerator(r); scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; pm.dispose();
     cam = new THREE.PerspectiveCamera(28, 0.8, 0.05, 50);
     const key = new THREE.DirectionalLight(0xfff1e0, 2.6); key.position.set(-2, 3, 3); key.castShadow = true; scene.add(key);
     const rim = new THREE.DirectionalLight(0xbfd6ff, 1.6); rim.position.set(2, 2.5, -3); scene.add(rim);
@@ -364,4 +367,18 @@ function libraryTab() {
     el('section', { class: 'card' }, el('h3', { text: 'Xem trước' }), prevHost)));
   render();
   preview.attach(prevHost, d.characters[0] || PRESET_MODELS[0]);
+}
+
+// ------------------------------------------------------------------ handbook
+function tipsTab() {
+  const body = $('lab-body');
+  const intro = el('p', { class: 'muted', style: { margin: 0, maxWidth: '70ch' }, text: `${TIPS.length} mẹo do nhiếp ảnh gia, Canon, Apple và các trang dạy nhiếp ảnh chia sẻ. Mỗi mẹo có link nguồn. Mẹo đánh dấu "chưa mô phỏng" là kiến thức nên biết nhưng game chưa tái hiện. Sau mỗi tấm chụp, game tự chọn mẹo hợp với lỗi vừa mắc.` });
+  const grid = el('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(320px,1fr))', gap: '14px' } });
+  for (const [g, name] of TIP_GROUPS) {
+    const list = TIPS.filter(t => t.g === g);
+    grid.append(el('section', { class: 'card' }, el('h3', { text: name }),
+      el('div', { class: 'tip-list' }, ...list.map(t => el('div', { class: 'tip' }, el('p', { text: t.t }),
+        el('div', { class: 'meta' }, t.sim === false ? 'Chưa mô phỏng · ' : '', el('a', { href: t.src, target: '_blank', rel: 'noopener', text: new URL(t.src).hostname.replace('www.', '') })))))));
+  }
+  body.append(intro, grid);
 }
