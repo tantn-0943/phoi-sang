@@ -1,0 +1,1067 @@
+import * as THREE from 'three';
+import { clamp, lerp, el, fmtShutter, fmtN, kelvinLinear, wbGains, estimateKelvin, nearestIndex } from './util.js';
+import { DEVICES, STYLES, WB_PRESETS, EV_COMP, AP_STOPS, MODE_NAMES, defaultSettings, optics, verticalFov, resolveExposure, shakeRate } from './devices.js';
+import { PhotoPipeline } from './render.js';
+import { buildScene, SCENES, STUDIO_LIGHTS } from './scenes.js';
+import { Character, PRESET_MODELS } from './character.js';
+import { PRESET_POSES, POSE_SHORT_GUIDE } from './poses.js';
+import { LEVELS, FREE_LEVELS, HINT_COST, STAR_AT } from './levels.js';
+import { imageStats, judge } from './scoring.js';
+import { extractFeatures, Learner, thumbOf } from './ai.js';
+import { initStore, getSave, save, onSaveChange } from './store.js';
+import { shutterSound, focusBeep } from './audio.js';
+import { initLab, openLab } from './lab.js';
+
+const $ = (id) => document.getElementById(id);
+initStore();
+
+// ------------------------------------------------------------------ renderer
+const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+renderer.setPixelRatio(1);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.setClearColor(0x000000, 1);
+const canvas = renderer.domElement;
+const pipe = new PhotoPipeline(renderer);
+const cam = new THREE.PerspectiveCamera(40, 1.5, 0.05, 4000);
+cam.rotation.order = 'YXZ';
+const raycaster = new THREE.Raycaster();
+
+// ------------------------------------------------------------------ state
+const G = {
+  screen: 'menu', level: null, scene: null, sceneId: null, model: null,
+  dev: getSave().device || 'canon',
+  settings: { canon: { ...defaultSettings('canon'), ...(getSave().settings.canon || {}) }, iphone: { ...defaultSettings('iphone'), ...(getSave().settings.iphone || {}) } },
+  player: { pos: new THREE.Vector3(), yaw: 0, pitch: 0, roll: 0, height: 0, tripod: false },
+  view: { grid: true, level: true, hist: true },
+  af: { point: { x: 0.5, y: 0.5 }, target: 3, lock: null, ok: false, beeped: false, meterPoint: null },
+  meter: { ev: 12, k: 5200, hist: new Float32Array(32), frame: 0 },
+  modelState: { spot: new THREE.Vector3(), yaw: 0, yawOffset: 0, faceCam: true, visible: true, poseId: 'stand', walking: false },
+  attempt: { hints: 0, shots: [] },
+  gallery: [],
+  time: 0, busy: false, moveModel: false,
+  ex: null,
+};
+const HEIGHTS = [{ name: 'Đứng', eye: 1.58 }, { name: 'Quỳ', eye: 1.02 }, { name: 'Sát đất', eye: 0.42 }];
+const st = () => G.settings[G.dev];
+
+function persistSettings() { save(d => { d.settings = { canon: G.settings.canon, iphone: G.settings.iphone }; d.device = G.dev; }); }
+
+// ------------------------------------------------------------------ helpers
+let toastT = 0;
+export function toast(msg, ms = 2600) {
+  document.querySelectorAll('.toast').forEach(t => t.remove());
+  const t = el('div', { class: 'toast', role: 'status', text: msg }); document.body.append(t);
+  clearTimeout(toastT); toastT = setTimeout(() => t.remove(), ms);
+}
+let vfMsgT = 0;
+function vfMsg(msg, ms = 1400) { const m = $('vf-msg'); m.textContent = msg; m.classList.add('show'); clearTimeout(vfMsgT); vfMsgT = setTimeout(() => m.classList.remove('show'), ms); }
+function modal(title, content, { wide = true, onClose } = {}) {
+  const bg = el('div', { class: 'modal-bg' });
+  const close = () => { bg.remove(); onClose?.(); };
+  const box = el('div', { class: 'modal', role: 'dialog', 'aria-label': title, style: { maxWidth: wide ? '1100px' : '620px' } },
+    el('header', {}, el('h2', { style: { fontSize: '18px' }, text: title }), el('button', { class: 'btn small', onclick: close, text: 'Đóng' })),
+    el('div', { class: 'content' }, content));
+  bg.append(box);
+  bg.addEventListener('pointerdown', (e) => { if (e.target === bg) close(); });
+  document.body.append(bg);
+  return { close, box };
+}
+const allPoses = () => [...PRESET_POSES, ...getSave().poses.map(p => ({ ...p, custom: true }))];
+const allModels = () => [...PRESET_MODELS, ...getSave().characters.map(c => ({ ...c, custom: true }))];
+
+// ------------------------------------------------------------------ scene management
+function setScene(id) {
+  if (G.sceneId === id && G.scene) return;
+  if (G.scene) { G.scene.scene.remove(G.model?.root); G.scene.dispose(); }
+  G.scene = buildScene(id); G.sceneId = id;
+  G.scene.calib = 1;
+  if (G.model) G.scene.scene.add(G.model.root);
+}
+function setModel(params) {
+  if (G.model) { G.model.root.parent?.remove(G.model.root); G.model.dispose(); }
+  G.model = new Character(params);
+  G.scene?.scene.add(G.model.root);
+  applyPose(G.modelState.poseId, true);
+}
+function applyPose(id, instant = false) {
+  const p = allPoses().find(x => x.id === id) || PRESET_POSES[0];
+  G.modelState.poseId = p.id;
+  G.model.setPose(p, instant);
+  G.modelState.yawOffset = (p.yawOffset || 0) * Math.PI / 180;
+  G.model.lookAtCam = p.lookCamera !== false;
+  G.model.gaze = p.gaze || 'camera';
+  G.modelState.seated = !!p.seat;
+  if (p.seat) {
+    const seat = G.scene?.seat;
+    if (seat) {
+      if (seat.stool) seat.stool.visible = true;
+      G.modelState.spot.copy(seat.pos); G.modelState.seatYaw = seat.yaw;
+      G.model.targetDrop = G.model.rest.hipY - (seat.h + 0.085 * G.model.s);
+    } else toast('Bối cảnh này không có ghế. Thử dáng "Ngồi bệt ôm gối".');
+  } else if (G.scene?.seat?.stool) G.scene.seat.stool.visible = false;
+  refreshModelDrawer();
+}
+
+function calibrate() {
+  const S = G.scene;
+  placePlayer(S.spawn);
+  updateCamera();
+  S.update(G.time, cam);
+  modelTick(G.time, 0);
+  const o = optics(st());
+  cam.fov = verticalFov(o); cam.aspect = o.aspect; cam.updateProjectionMatrix();
+  const P = baseP(st(), o, { evCam: S.sceneEV, N: o.nMin, t: 1 / 125, iso: 100 }, 5200);
+  P.exposure = 1;
+  pipe.renderLive(S.scene, cam, P, 480, Math.round(480 / o.aspect));
+  const m = pipe.readMeter();
+  let s = 0, n = 0;
+  for (let i = 0; i < m.w * m.h; i++) { const l = 0.2126 * m.data[i * 4] + 0.7152 * m.data[i * 4 + 1] + 0.0722 * m.data[i * 4 + 2]; s += Math.log2(Math.max(l, 1e-5)); n++; }
+  S.calib = 0.18 / Math.pow(2, s / n);
+  G.meter.ev = S.sceneEV; G.meter.k = S.kelvin;
+}
+
+// turn the photographer toward the model's chest so every portrait level opens on the subject
+function aimAtModel() {
+  const p = G.player, m = G.modelState.spot;
+  const eye = G.scene.groundAt(p.pos.x, p.pos.z) + HEIGHTS[p.height].eye;
+  const dx = m.x - p.pos.x, dz = m.z - p.pos.z;
+  p.yaw = Math.atan2(-dx, -dz);
+  p.pitch = Math.atan2(m.y + 1.2 - eye, Math.hypot(dx, dz));
+  updateCamera();
+}
+function placePlayer(sp) {
+  G.player.pos.copy(sp.pos); G.player.yaw = sp.yaw; G.player.pitch = sp.pitch; G.player.roll = 0; G.player.tripod = false;
+}
+function updateCamera() {
+  const p = G.player, S = G.scene;
+  const gy = S.groundAt(p.pos.x, p.pos.z);
+  cam.position.set(p.pos.x, gy + HEIGHTS[p.height].eye, p.pos.z);
+  cam.rotation.set(p.pitch, p.yaw, p.roll);
+  cam.updateMatrixWorld();
+}
+
+// ------------------------------------------------------------------ levels
+function levelById(id) { return LEVELS.find(l => l.id === id) || FREE_LEVELS.find(l => l.id === id); }
+function isUnlocked(l) {
+  if (l.free) return true;
+  const list = LEVELS.filter(x => x.cat === l.cat);
+  const i = list.indexOf(l);
+  return i === 0 || (getSave().progress[list[i - 1].id]?.stars || 0) >= 1;
+}
+function startLevel(id) {
+  const L = levelById(id); if (!L) return;
+  G.level = L;
+  G.attempt = { hints: 0, opened: [], shots: [] };
+  setScene(L.scene);
+  const mp = L.model ? PRESET_MODELS.find(m => m.id === L.model) : PRESET_MODELS[0];
+  G.modelState.poseId = L.pose || 'stand';
+  G.modelState.walking = !!L.walking;
+  G.modelState.visible = !!L.model;
+  G.modelState.faceCam = true;
+  G.modelState.spot.copy(G.scene.modelSpot.pos);
+  G.modelState.yaw = G.scene.modelSpot.yaw;
+  setModel(mp);
+  G.model.root.visible = G.modelState.visible;
+  G.model.walking = G.modelState.walking;
+  calibrate();
+  if (L.model) aimAtModel();
+  G.af = { point: { x: 0.5, y: 0.5 }, target: st().focusDist, lock: null, ok: false, beeped: false, meterPoint: null };
+  if (L.model) { const kp = G.model.keypoints(); st().focusDist = cam.position.distanceTo(kp.eyeL); G.af.target = st().focusDist; }
+  else { st().focusDist = 12; G.af.target = 12; }
+  showScreen('shoot');
+  mountCanvas($('vf-stage'));
+  $('sh-title').textContent = L.free ? `Chụp tự do · ${G.scene.meta.name}` : L.title;
+  $('sh-sub').textContent = `${G.scene.meta.name} · EV ${G.scene.sceneEV} · ${G.scene.kelvin}K`;
+  $('sh-model').hidden = !L.model && !L.free;
+  updateHintCost(); updateCount();
+  buildPanel();
+  layoutVF();
+  if (st().nd) toast(`Kính lọc ND ${st().nd} stop vẫn đang gắn trên ống kính.`, 4000);
+  if (!getSave().seenHelp) { showHelp(); save(d => { d.seenHelp = true; }); }
+  else showObjectives();
+}
+
+// ------------------------------------------------------------------ screens
+function showScreen(name) {
+  G.screen = name;
+  for (const s of ['menu', 'shoot', 'lab']) $(s).classList.toggle('active', s === name);
+  $('brand-sub').textContent = name === 'shoot' ? (G.level?.title || '') : name === 'lab' ? 'Phòng AI · chạy trên máy' : 'Mô phỏng nhiếp ảnh 3D';
+  if (name !== 'shoot') closeDrawer();
+  if (name === 'menu') { renderMenu(); startHero(); }
+}
+function mountCanvas(parent) { parent.append(canvas); }
+
+// ------------------------------------------------------------------ menu
+function devIcon(id) {
+  const svg = id === 'canon'
+    ? '<svg viewBox="0 0 54 54" class="ico"><rect x="4" y="15" width="46" height="30" rx="5" fill="#2a2e33" stroke="#555"/><rect x="16" y="10" width="16" height="8" rx="2" fill="#2a2e33" stroke="#555"/><circle cx="27" cy="31" r="11" fill="#111" stroke="#666" stroke-width="2"/><circle cx="27" cy="31" r="6" fill="#1d2a36"/><circle cx="43" cy="21" r="2" fill="#e8604f"/></svg>'
+    : '<svg viewBox="0 0 54 54" class="ico"><rect x="13" y="3" width="28" height="48" rx="6" fill="#3a3b3f" stroke="#666"/><rect x="16" y="6" width="14" height="14" rx="4" fill="#222"/><circle cx="20" cy="10" r="3" fill="#111" stroke="#777"/><circle cx="26" cy="13" r="3" fill="#111" stroke="#777"/><circle cx="20" cy="16" r="3" fill="#111" stroke="#777"/></svg>';
+  const s = el('span'); s.innerHTML = svg; return s.firstChild;
+}
+function renderMenu() {
+  const dv = $('devices'); dv.replaceChildren();
+  for (const id of ['canon', 'iphone']) {
+    const d = DEVICES[id];
+    dv.append(el('button', { class: 'dev', 'aria-pressed': String(G.dev === id), onclick: () => { G.dev = id; persistSettings(); renderMenu(); } },
+      devIcon(id), el('b', { text: d.name }), el('span', { class: 'specs', text: d.specs }),
+      el('span', { class: 'muted', style: { fontSize: '12.5px' }, text: id === 'canon' ? '4 ống kính: 18-55, 50mm f/1.8, 10-18, 55-250 · kính lọc ND · 5 chế độ chụp' : 'Ảnh, Chân dung (độ sâu giả lập), Ban đêm, Pro · Smart HDR · Phơi sáng dài' })));
+  }
+  const prog = getSave().progress;
+  const card = (L, i) => {
+    const sc = SCENES.find(s => s.id === L.scene);
+    const p = prog[L.id];
+    const locked = !isUnlocked(L);
+    const stars = el('span', { class: 'stars' }); for (let k = 0; k < 3; k++) stars.append(el('span', { class: k < (p?.stars || 0) ? '' : 'off', text: '★' }));
+    return el('button', { class: 'lvl' + (locked ? ' locked' : ''), disabled: locked, onclick: () => startLevel(L.id) },
+      el('div', { class: 'thumb', style: { background: `linear-gradient(160deg, ${sc.tone[0]}, ${sc.tone[1]})` } },
+        el('span', { class: 'tag', text: L.free ? 'Tự do' : L.cat === 'portrait' ? 'Chân dung' : 'Phong cảnh' }),
+        el('span', { class: 'num', text: L.free ? '∞' : String(i + 1).padStart(2, '0') })),
+      el('div', { class: 'body' },
+        el('b', { text: L.free ? sc.name : L.title }),
+        el('small', { text: L.free ? sc.sub : L.brief }),
+        el('div', { class: 'meta' }, el('span', { class: 'muted', text: L.free ? (p ? `Cao nhất ${p.best}` : 'Chưa chụp') : (p ? `Cao nhất ${p.best}/100` : sc.name) }), L.free ? null : stars)));
+  };
+  $('lv-portrait').replaceChildren(...LEVELS.filter(l => l.cat === 'portrait').map(card));
+  $('lv-landscape').replaceChildren(...LEVELS.filter(l => l.cat === 'landscape').map(card));
+  $('lv-free').replaceChildren(...FREE_LEVELS.map(card));
+  const tools = [
+    ['aesthetic', 'Học ảnh đẹp', `Đưa ảnh chân dung bạn thích vào, AI học gu và chấm thêm điểm. Đã học ${getSave().learners.aesthetic.length} ảnh.`],
+    ['landscape', 'Học phong cảnh', `Bộ học riêng cho ảnh phong cảnh. Đã học ${getSave().learners.landscape.length} ảnh.`],
+    ['avatar', 'Mẫu 3D từ ảnh', `Phân tích ảnh một người thành mẫu 3D có thể tạo dáng. Đã tạo ${getSave().characters.length} mẫu.`],
+    ['pose', 'Tư thế từ clip', `Đưa clip hoặc ảnh vào, MoveNet rút ra tư thế và lưu vào thư viện. Đã lưu ${getSave().poses.length} tư thế.`],
+  ];
+  $('tools').replaceChildren(...tools.map(([tab, t, d]) => el('button', { class: 'tool', onclick: () => { showScreen('lab'); openLab(tab); } }, el('b', { text: t }), el('small', { text: d }))));
+}
+
+// hero: the park at golden hour, slowly drifting
+let heroOn = false;
+function startHero() {
+  heroOn = true;
+  if (G.sceneId !== 'park' || !G.model) {
+    setScene('park');
+    G.modelState.spot.copy(G.scene.modelSpot.pos); G.modelState.poseId = 'contrapposto'; G.modelState.walking = false; G.modelState.visible = true; G.modelState.faceCam = true;
+    setModel(PRESET_MODELS[0]); G.model.root.visible = true; G.model.walking = false;
+    calibrate();
+  }
+  mountCanvas($('hero-stage'));
+}
+
+// ------------------------------------------------------------------ exposure / pipeline params
+function currentWBK(s) {
+  if (s.dev === 'iphone' && s.mode !== 'pro') return G.meter.k;
+  if (s.wb === 'auto') return G.meter.k;
+  if (s.wb === 'kelvin') return s.kelvin;
+  return WB_PRESETS.find(w => w.id === s.wb)?.K || 5200;
+}
+function styleOf(s) { const list = STYLES[s.dev === 'canon' ? 'canon' : 'iphone']; return list.find(x => x.id === s.style) || list[0]; }
+function baseP(s, o, ex, K) {
+  const dev = DEVICES[s.dev];
+  const g = wbGains(K);
+  const portrait = s.dev === 'iphone' && s.mode === 'portrait';
+  const iso = ex.iso;
+  let noise = 0.011 * Math.sqrt(iso / 100) * (o.noise || 1) * (s.dev === 'iphone' ? 0.55 : 1);
+  if (s.dev === 'iphone' && s.mode === 'night') noise *= 0.5;
+  if (s.dev === 'iphone' && s.liveLong) noise *= 0.6;
+  const stopsDown = Math.log2(ex.N / o.nMin) * 2;
+  return {
+    exposure: (G.scene?.calib || 1) * Math.pow(2, (G.scene?.sceneEV ?? 12) - ex.evCam),
+    wb: g, clip: 0.18 * Math.pow(2, dev.clipStops), hdr: dev.hdr,
+    style: styleOf(s), vignette: o.vignette * (1 - clamp(stopsDown / 2, 0, 0.8)),
+    bloom: G.sceneId === 'night' ? 0.1 : 0.05, noise, chroma: s.dev === 'iphone' ? 0.15 : 0.35,
+    focusDist: s.focusDist, dofFocal: portrait ? o.eq : o.f, dofN: portrait ? s.depthN : ex.N, dofSensorW: portrait ? 36 : o.sensorW,
+    soft: clamp((o.digital - 1) / 3, 0, 0.8),
+  };
+}
+
+function meterUpdate() {
+  const m = pipe.readMeter(); if (!m) return;
+  const s = st();
+  const ptCanon = { x: 0.5, y: 0.5 };
+  const pt = s.dev === 'iphone' ? (G.af.meterPoint || G.af.point) : ptCanon;
+  const mode = s.dev === 'iphone' ? 'eval' : s.meter;
+  let sw = 0, sl = 0, rs = 0, gs = 0, bs = 0, ws = 0;
+  const calib = G.scene.calib;
+  const faceP = faceScreen();
+  for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) {
+    const i = (y * m.w + x) * 4;
+    const r = m.data[i] * calib, g = m.data[i + 1] * calib, b = m.data[i + 2] * calib;
+    const l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    const u = (x + 0.5) / m.w, v = 1 - (y + 0.5) / m.h;
+    const d = Math.hypot((u - pt.x) * 1.5, v - pt.y);
+    let w;
+    if (mode === 'spot') w = d < 0.06 ? 1 : 0.0001;
+    else if (mode === 'partial') w = d < 0.12 ? 1 : 0.0001;
+    else if (mode === 'center') w = 0.25 + Math.exp(-(d * d) / 0.06);
+    else {
+      w = 0.45 + Math.exp(-(Math.hypot(u - 0.5, v - 0.5) ** 2) / 0.08) + (s.dev === 'iphone' && G.af.meterPoint ? 1.5 * Math.exp(-(d * d) / 0.01) : 0);
+      if (faceP && s.face) w += 2.2 * Math.exp(-(((u - faceP.x) * 1.5) ** 2 + (v - faceP.y) ** 2) / 0.006);
+    }
+    const ll = Math.min(Math.log2(Math.max(l, 1e-5) / 0.18), mode === 'eval' ? 2.2 : 6);
+    sw += w; sl += w * ll;
+    if (l > 0.01 && l < 4) { rs += r; gs += g; bs += b; ws++; }
+    const hb = Math.floor(clamp(toneApprox(l * G.lastExposureMul), 0, 0.999) * 32);
+    G.meter.hist[hb] += 1;
+  }
+  const evNow = G.scene.sceneEV + sl / sw;
+  G.meter.ev = G.meter.frame < 2 ? evNow : lerp(G.meter.ev, evNow, 0.35);
+  if (ws) {
+    const kEst = estimateKelvin(rs / ws, bs / ws);
+    const kAwb = clamp(lerp(kEst, 5200, s.dev === 'iphone' ? 0.38 : 0.45), 2500, 10000);
+    G.meter.k = G.meter.frame < 2 ? kAwb : lerp(G.meter.k, kAwb, 0.25);
+  }
+  G.meter.frame++;
+}
+function toneApprox(x) { const a = (x * 0.82 * (2.51 * x * 0.82 + 0.03)) / (x * 0.82 * (2.43 * x * 0.82 + 0.59) + 0.14); return Math.pow(clamp(a, 0, 1), 1 / 2.2); }
+
+// ------------------------------------------------------------------ focus
+function project(v) {
+  const p = v.clone().project(cam);
+  const behind = v.clone().applyMatrix4(cam.matrixWorldInverse).z > 0;
+  return { x: (p.x + 1) / 2, y: (1 - p.y) / 2, behind, inFrame: !behind && p.x >= -1 && p.x <= 1 && p.y >= -1 && p.y <= 1 };
+}
+function faceScreen() {
+  if (!G.model || !G.model.root.visible) return null;
+  const kp = G.model.keypoints();
+  const p = project(kp.face);
+  if (!p.inFrame) return null;
+  const fwd = kp.nose.clone().sub(kp.face).normalize();
+  const toCam = cam.position.clone().sub(kp.face).normalize();
+  if (fwd.dot(toCam) < 0.1) return null;
+  return { ...p, kp };
+}
+function raycastAt(nx, ny, excludeModel = false) {
+  raycaster.setFromCamera(new THREE.Vector2(nx * 2 - 1, -(ny * 2 - 1)), cam);
+  const objs = [...G.scene.raycast];
+  if (G.model && G.model.root.visible && !excludeModel) objs.push(G.model.root);
+  const hit = raycaster.intersectObjects(objs, true).find(h => h.object.visible !== false && h.object.material?.visible !== false && !h.object.material?.transparent);
+  return hit ? hit.distance : 2000;
+}
+function eyeDistance(kp) {
+  const dl = cam.position.distanceTo(kp.eyeL), dr = cam.position.distanceTo(kp.eyeR);
+  return Math.min(dl, dr);
+}
+function focusAt(nx, ny, userClick = true) {
+  const s = st();
+  const dev = DEVICES[s.dev];
+  if (s.dev === 'canon') { nx = clamp(nx, 0.14, 0.86); ny = clamp(ny, 0.16, 0.84); }
+  G.af.point = { x: nx, y: ny };
+  if (s.dev === 'iphone') G.af.meterPoint = { x: nx, y: ny };
+  const f = s.face ? faceScreen() : null;
+  if (f && Math.hypot((f.x - nx) * 1.5, f.y - ny) < 0.12) { G.af.lock = 'eye'; G.af.target = eyeDistance(f.kp); }
+  else { G.af.lock = null; G.af.target = raycastAt(nx, ny); }
+  G.af.ok = false; G.af.beeped = false;
+  if (s.af === 'mf' && s.dev === 'canon') { vfMsg('Đang ở MF: xoay vòng lấy nét bằng thanh trượt'); return; }
+  if (userClick) vfMsg(G.af.lock === 'eye' ? 'Lấy nét theo mắt' : `Lấy nét ${fmtDist(G.af.target)}`, 900);
+  void dev;
+}
+function fmtDist(d) { return d > 900 ? '∞' : d >= 10 ? Math.round(d) + ' m' : d.toFixed(d < 1 ? 2 : 1) + ' m'; }
+function focusTick(dt) {
+  const s = st(); const o = optics(s);
+  const continuous = (s.dev === 'canon' && s.af === 'servo') || s.dev === 'iphone';
+  if (continuous && (G.meter.frame % 1 === 0)) {
+    const f = s.face ? faceScreen() : null;
+    if (f && (G.af.lock === 'eye' || s.dev === 'iphone' && !G.af.meterPoint)) { G.af.lock = 'eye'; G.af.point = { x: f.x, y: f.y }; G.af.target = eyeDistance(f.kp); }
+    else if (frameN % 6 === 0) G.af.target = raycastAt(G.af.point.x, G.af.point.y);
+  }
+  if (s.dev === 'canon' && s.af === 'mf') { G.af.ok = false; return; }
+  const target = Math.max(G.af.target, o.minFocus);
+  const lowLight = G.meter.ev < 6 ? 0.45 : 1;
+  const rate = 9 * DEVICES[s.dev].afSpeed * lowLight;
+  const a = Math.log(s.focusDist), b = Math.log(target);
+  const na = a + clamp(b - a, -rate * dt, rate * dt);
+  s.focusDist = Math.exp(na);
+  const ok = Math.abs(na - b) < 0.02;
+  if (ok && !G.af.ok) { G.af.ok = true; if (s.dev === 'canon' && !G.af.beeped) { focusBeep(); G.af.beeped = true; } }
+  if (!ok && Math.abs(na - b) > 0.08) G.af.ok = false;
+}
+
+// ------------------------------------------------------------------ input
+const keys = new Set();
+let frameN = 0;
+window.addEventListener('keydown', (e) => {
+  if (G.screen !== 'shoot' || e.target.closest('input,select,textarea') || document.querySelector('.modal-bg')) return;
+  const k = e.key.toLowerCase();
+  if (k === ' ') { e.preventDefault(); capture(); return; }
+  keys.add(k);
+  if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) e.preventDefault();
+  if (k === 't') toggleTripod();
+  if (k === 'g') { G.view.grid = !G.view.grid; refreshPanel(); }
+  if (k === 'l') { G.view.level = !G.view.level; refreshPanel(); }
+  if (k === 'c') { G.player.height = (G.player.height + 1) % 3; vfMsg('Tầm máy: ' + HEIGHTS[G.player.height].name); refreshPanel(); }
+  if (k === 'r') { G.player.roll = 0; }
+  if (k === 'f') focusAt(G.af.point.x, G.af.point.y);
+  if (k === 'h') showHints();
+  if (k === 'm') { G.moveModel = !G.moveModel; vfMsg(G.moveModel ? 'Click lên mặt đất để đặt mẫu' : 'Đã tắt di chuyển mẫu'); }
+  if (k === 'z') zoomBy(-1); if (k === 'x') zoomBy(1);
+});
+window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
+window.addEventListener('blur', () => keys.clear());
+
+function toggleTripod(force) {
+  G.player.tripod = force ?? !G.player.tripod;
+  vfMsg(G.player.tripod ? 'Đã đặt chân máy' : 'Cầm tay'); refreshPanel();
+}
+
+const vf = $('vf');
+let drag = null;
+vf.addEventListener('pointerdown', (e) => {
+  if (G.screen !== 'shoot') return;
+  vf.setPointerCapture(e.pointerId);
+  drag = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: performance.now(), moved: 0 };
+});
+vf.addEventListener('pointermove', (e) => {
+  if (!drag) return;
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  drag.x = e.clientX; drag.y = e.clientY; drag.moved += Math.abs(dx) + Math.abs(dy);
+  if (drag.moved < 4) return;
+  const r = vf.getBoundingClientRect();
+  const k = (cam.fov * Math.PI / 180) / r.height;
+  G.player.yaw += dx * k * Math.cos(G.player.roll) + dy * k * Math.sin(G.player.roll) * 0;
+  G.player.pitch = clamp(G.player.pitch + dy * k, -1.45, 1.45);
+  if (G.player.tripod && drag.moved > 4) { /* a tripod head still pans */ }
+});
+vf.addEventListener('pointerup', (e) => {
+  if (!drag) return;
+  const r = vf.getBoundingClientRect();
+  if (drag.moved < 6 && performance.now() - drag.t < 600) {
+    const nx = (e.clientX - r.left) / r.width, ny = (e.clientY - r.top) / r.height;
+    if (G.moveModel) placeModelAt(nx, ny); else focusAt(nx, ny);
+  }
+  drag = null;
+});
+vf.addEventListener('wheel', (e) => { if (G.screen !== 'shoot') return; e.preventDefault(); zoomBy(e.deltaY < 0 ? 1 : -1); }, { passive: false });
+
+function zoomBy(dir) {
+  const s = st();
+  if (s.dev === 'canon') {
+    const lens = DEVICES.canon.lenses.find(l => l.id === s.lens);
+    if (lens.fMin === lens.fMax) { vfMsg('Ống fix 50mm: hãy bước tới hoặc lui'); return; }
+    s.focal = clamp(Math.round(s.focal * Math.pow(1.06, dir)), lens.fMin, lens.fMax);
+  } else s.zoom = clamp(Math.round(s.zoom * Math.pow(1.08, dir) * 10) / 10, 0.5, 15);
+  refreshPanel(); persistSettings();
+}
+
+function placeModelAt(nx, ny) {
+  raycaster.setFromCamera(new THREE.Vector2(nx * 2 - 1, -(ny * 2 - 1)), cam);
+  const hit = raycaster.intersectObjects(G.scene.raycast, true)[0];
+  if (!hit || hit.distance > 60) { vfMsg('Chọn một điểm trên mặt đất gần hơn'); return; }
+  const p = hit.point;
+  if (G.scene.walkable && !G.scene.walkable(p.x, p.z)) { vfMsg('Mẫu không đứng dưới nước được'); return; }
+  G.modelState.spot.set(p.x, G.scene.groundAt(p.x, p.z), p.z);
+  if (G.modelState.seated) applyPose('stand');
+  G.moveModel = false; vfMsg('Đã đặt mẫu'); refreshModelDrawer();
+}
+
+// ------------------------------------------------------------------ main loop
+let last = performance.now();
+function loop(now) {
+  requestAnimationFrame(loop);
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (G.busy) return;
+  if (G.screen === 'shoot') tickShoot(dt);
+  else if (G.screen === 'menu' && heroOn) tickHero(dt);
+}
+requestAnimationFrame(loop);
+
+function modelTick(t, dt) {
+  const M = G.model; if (!M) return;
+  const ms = G.modelState;
+  if (ms.walking && G.scene.walk) {
+    const w = G.scene.walk(t); M.root.position.copy(w.pos); M.root.rotation.y = w.yaw; M.walking = true;
+  } else {
+    M.walking = false;
+    M.root.position.copy(ms.spot);
+    if (ms.seated && G.scene.seat) M.root.rotation.y = ms.seatYaw;
+    else {
+      const want = ms.faceCam ? Math.atan2(cam.position.x - ms.spot.x, cam.position.z - ms.spot.z) + ms.yawOffset : ms.yaw + ms.yawOffset;
+      let d = want - M.root.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d));
+      M.root.rotation.y += dt > 0 ? d * Math.min(1, dt * 1.6) : d;
+    }
+  }
+  M.update(t, dt, cam.position);
+}
+
+function tickShoot(dt) {
+  frameN++;
+  G.time += dt;
+  const p = G.player, s = st(), S = G.scene;
+  // movement
+  let mx = 0, mz = 0;
+  if (keys.has('w')) mz -= 1; if (keys.has('s')) mz += 1; if (keys.has('a')) mx -= 1; if (keys.has('d')) mx += 1;
+  if (mx || mz) {
+    if (p.tripod) toggleTripod(false);
+    const sp = (keys.has('shift') ? 5 : 2) * dt;
+    const c = Math.cos(p.yaw), sn = Math.sin(p.yaw);
+    const nx = p.pos.x + (mx * c + mz * sn) * sp, nz = p.pos.z + (-mx * sn + mz * c) * sp;
+    const b = S.bounds;
+    const tx = clamp(nx, b.minX, b.maxX), tz = clamp(nz, b.minZ, b.maxZ);
+    if (!S.walkable || S.walkable(tx, tz)) { p.pos.x = tx; p.pos.z = tz; }
+  }
+  const look = 0.9 * (cam.fov / 40) * dt;
+  if (keys.has('arrowleft')) p.yaw += look; if (keys.has('arrowright')) p.yaw -= look;
+  if (keys.has('arrowup')) p.pitch = clamp(p.pitch + look, -1.45, 1.45); if (keys.has('arrowdown')) p.pitch = clamp(p.pitch - look, -1.45, 1.45);
+  if (keys.has('q')) p.roll += 0.35 * dt; if (keys.has('e')) p.roll -= 0.35 * dt;
+  const o = optics(s);
+  cam.fov = verticalFov(o); cam.aspect = o.aspect; cam.updateProjectionMatrix();
+  updateCamera();
+  S.update(G.time, cam);
+  modelTick(G.time, dt);
+  focusTick(dt);
+  // exposure
+  G.ex = resolveExposure(s, o, G.meter.ev, { tripod: p.tripod });
+  const K = currentWBK(s);
+  const P = baseP(s, o, G.ex, K);
+  G.lastExposureMul = P.exposure / G.scene.calib;
+  // live view is a camera shake preview too: a subtle handheld wobble
+  if (!p.tripod && s.dev === 'canon') {
+    const w = shakeRate(s, o, false) * 0.12;
+    cam.rotation.x += Math.sin(G.time * 7.3) * w; cam.rotation.y += Math.sin(G.time * 5.1 + 1) * w; cam.updateMatrixWorld();
+  }
+  const { w, h } = vfSize;
+  pipe.renderLive(S.scene, cam, P, w, h);
+  if (frameN % 8 === 0) { G.meter.hist.fill(0); meterUpdate(); }
+  if (frameN % 3 === 0) refreshHUD();
+}
+
+function tickHero(dt) {
+  G.time += dt;
+  const S = G.scene; if (!S || G.sceneId !== 'park') return;
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const t = reduce ? 0 : G.time * 0.05;
+  const r = $('hero-stage').getBoundingClientRect();
+  if (r.width < 10) return;
+  const ms = G.modelState;
+  // the model sits on the right third so the title has room on the left
+  const gy = S.groundAt(ms.spot.x, ms.spot.z);
+  cam.position.set(ms.spot.x + Math.sin(t) * 6.2, gy + 1.35, ms.spot.z + Math.cos(t) * 6.2);
+  const side = new THREE.Vector3(Math.cos(t), 0, -Math.sin(t));
+  cam.lookAt(ms.spot.x - side.x * 1.3, gy + 1.0, ms.spot.z - side.z * 1.3);
+  const asp = r.width / r.height, kk = Math.min(1, 1.5 / asp) < 0.75 ? 1 : Math.min(1, 1.5 / asp);
+  cam.fov = 2 * Math.atan(14.9 * kk / (2 * 50)) * 180 / Math.PI;
+  cam.aspect = asp; cam.updateProjectionMatrix();
+  S.update(G.time, cam);
+  modelTick(G.time, dt);
+  const s = { ...defaultSettings('canon'), mode: 'Av', N: 2, focal: 50 };
+  const o = optics(s);
+  const kp = G.model.keypoints();
+  s.focusDist = cam.position.distanceTo(kp.eyeL);
+  const ex = { N: 2, t: 1 / 800, iso: 100, evCam: S.sceneEV };
+  const P = baseP(s, o, ex, 4600);
+  const pr = Math.min(window.devicePixelRatio || 1, 1.25);
+  const W = Math.round(r.width * pr), H = Math.round(r.height * pr);
+  if (canvas.width !== W || canvas.height !== H) renderer.setSize(W, H, false);
+  P.dofSensorW = 14.9 * kk * asp;
+  pipe.renderLive(S.scene, cam, P, W, H);
+}
+
+// ------------------------------------------------------------------ viewfinder layout
+let vfSize = { w: 960, h: 640 };
+function layoutVF() {
+  if (G.screen !== 'shoot') return;
+  const wrap = $('vf-wrap').getBoundingClientRect();
+  const a = DEVICES[G.dev].aspect;
+  let w = wrap.width - 20, h = wrap.height - 20;
+  if (w / h > a) w = h * a; else h = w / a;
+  vf.style.width = Math.floor(w) + 'px'; vf.style.height = Math.floor(h) + 'px';
+  const pr = Math.min(window.devicePixelRatio || 1, 1.25);
+  vfSize = { w: Math.max(64, Math.round(w * pr)), h: Math.max(43, Math.round(h * pr)) };
+  renderer.setSize(vfSize.w, vfSize.h, false);
+}
+window.addEventListener('resize', () => { layoutVF(); });
+new ResizeObserver(() => layoutVF()).observe($('vf-wrap'));
+
+// ------------------------------------------------------------------ HUD
+function refreshHUD() {
+  const s = st(), ex = G.ex, o = optics(s);
+  if (!ex) return;
+  $('ov-grid').style.display = G.view.grid ? '' : 'none';
+  $('ov-hist').style.display = G.view.hist ? '' : 'none';
+  const lv = $('ov-level'); lv.style.display = G.view.level ? '' : 'none';
+  lv.style.transform = `rotate(${(-G.player.roll * 180 / Math.PI).toFixed(2)}deg)`;
+  lv.classList.toggle('ok', Math.abs(G.player.roll) < 0.5 * Math.PI / 180);
+  const box = $('af-box');
+  box.className = 'afbox' + (s.dev === 'iphone' ? ' phone' : '') + (G.af.ok ? ' ok' : '') + ((s.dev === 'canon' && s.af === 'servo') ? ' servo' : '');
+  box.style.left = (G.af.point.x * 100) + '%'; box.style.top = (G.af.point.y * 100) + '%';
+  box.style.display = s.dev === 'canon' && s.af === 'mf' ? 'none' : '';
+  $('af-area').style.display = s.dev === 'canon' ? '' : 'none';
+  const info = $('vf-info'); info.replaceChildren();
+  const warn = ex.warn ? ' warn' : '';
+  if (s.dev === 'canon') {
+    const off = (s.mode === 'M' ? G.meter.ev - ex.evCam : G.meter.ev - s.comp - ex.evCam + (s.mode === 'M' ? 0 : s.comp));
+    const shown = s.mode === 'M' && !s.isoAuto ? off : s.comp;
+    info.append(el('span', { text: s.mode }), el('span', { class: warn.trim(), text: fmtShutter(ex.t) }), el('span', { class: warn.trim(), text: fmtN(ex.N).replace('f/', 'F') }), meterScale(shown), el('span', { text: 'ISO ' + ex.iso }), el('span', { text: s.af === 'servo' ? 'AI SERVO' : s.af === 'mf' ? 'MF' : 'ONE SHOT' }));
+  } else {
+    info.append(el('span', { text: MODE_NAMES[s.mode].toUpperCase() }), el('span', { text: s.mode === 'night' ? `Ban đêm ${Math.round(ex.nightT)}″` : fmtShutter(ex.t) }), el('span', { text: s.mode === 'portrait' ? `ƒ${s.depthN}` : `ƒ${o.nMin}` }), el('span', { text: 'ISO ' + ex.iso }), el('span', { text: (s.comp > 0 ? '+' : '') + s.comp.toFixed(1) + ' EV' }));
+  }
+  const tags = $('ov-tags'); tags.replaceChildren();
+  if (s.dev === 'canon') tags.append(el('span', { text: `${Math.round(o.f)}mm · ≈${Math.round(o.eq)}mm` }), el('span', { text: '⟷ ' + fmtDist(s.focusDist) }));
+  else tags.append(el('span', { class: 'y', text: (Math.round(s.zoom * 10) / 10) + '×' }), el('span', { text: 'HDR' }), el('span', { text: '⟷ ' + fmtDist(s.focusDist) }));
+  if (G.player.tripod) tags.append(el('span', { text: 'Chân máy' }));
+  if (s.nd) tags.append(el('span', { text: 'ND ' + s.nd + ' stop' }));
+  if (s.dev === 'iphone' && s.liveLong) tags.append(el('span', { class: 'y', text: 'LIVE · PHƠI SÁNG DÀI' }));
+  if (s.dev === 'iphone' && s.mode === 'portrait') {
+    const d = s.focusDist; tags.append(el('span', { class: 'y', text: d < 0.5 ? 'Lùi ra xa hơn' : d > 4 ? 'Lại gần hơn (≤ 2.5 m)' : 'HIỆU ỨNG ĐỘ SÂU' }));
+  }
+  if (s.dev === 'iphone' && s.mode === 'photo' && G.meter.ev < 6.5) tags.append(el('span', { class: 'y', text: 'Gợi ý: chế độ Ban đêm' }));
+  if (G.moveModel) tags.append(el('span', { class: 'y', text: 'Click mặt đất để đặt mẫu' }));
+  drawHist();
+  const ro = $('readout'); if (ro) ro.textContent = `${fmtShutter(ex.t)} · ${fmtN(ex.N)} · ISO ${ex.iso}`;
+}
+function meterScale(off) {
+  const m = el('span', { class: 'meter' });
+  const pos = Math.round(clamp(off, -3.4, 3.4) * 3);
+  for (let i = -9; i <= 9; i++) m.append(el('i', { class: i === 0 ? 'c' : (pos !== 0 && ((pos > 0 && i > 0 && i <= pos) || (pos < 0 && i < 0 && i >= pos)) ? 'on' : '') }));
+  return m;
+}
+function drawHist() {
+  const c = $('ov-hist'), g = c.getContext('2d');
+  g.clearRect(0, 0, c.width, c.height);
+  const h = G.meter.hist; const mx = Math.max(...h, 1);
+  g.fillStyle = 'rgba(255,255,255,0.75)';
+  const bw = c.width / h.length;
+  for (let i = 0; i < h.length; i++) { const v = Math.sqrt(h[i] / mx) * (c.height - 4); g.fillRect(i * bw, c.height - v, bw - 0.5, v); }
+  if (h[31] > mx * 0.1) { g.fillStyle = '#e8604f'; g.fillRect(c.width - 4, 0, 4, c.height); }
+}
+
+// ------------------------------------------------------------------ control panel
+function dial(label, value, onDec, onInc, { auto = false, disabled = false } = {}) {
+  return el('div', { class: 'dial' },
+    el('span', { class: 'lbl', text: label }),
+    el('button', { 'aria-label': label + ' giảm', disabled: disabled || null, onclick: onDec, text: '◀' }),
+    el('div', { class: 'v' + (auto ? ' auto' : ''), dataset: { dial: label }, text: value }),
+    el('button', { 'aria-label': label + ' tăng', disabled: disabled || null, onclick: onInc, text: '▶' }));
+}
+function seg(options, current, onPick, label) {
+  return el('div', { class: 'seg', role: 'group', 'aria-label': label }, ...options.map(([v, t]) => el('button', { 'aria-pressed': String(v === current), onclick: () => onPick(v), text: t })));
+}
+function selectEl(id, options, current, onPick) {
+  const s = el('select', { class: 'sel', id, onchange: (e) => onPick(e.target.value) });
+  for (const [v, t] of options) s.append(el('option', { value: v, selected: v === current ? true : null, text: t }));
+  return s;
+}
+function tog(label, on, onClick, id) { return el('button', { class: 'tog', id, 'aria-pressed': String(!!on), onclick: onClick, text: label }); }
+const stepList = (list, v, dir) => list[clamp(nearestIndex(list, v) + dir, 0, list.length - 1)];
+function change(fn) { return () => { fn(st()); persistSettings(); buildPanel(); }; }
+
+function buildPanel() {
+  const s = st(), dev = DEVICES[s.dev], o = optics(s);
+  const P = $('panel'); P.replaceChildren();
+  const ex = G.ex || resolveExposure(s, o, G.meter.ev, { tripod: G.player.tripod });
+  P.append(el('div', { class: 'dev-name' }, el('b', { text: dev.name }),
+    selectEl('dev-pick', [['canon', 'Canon EOS 800D'], ['iphone', 'iPhone 15 Pro']], s.dev, (v) => { G.dev = v; persistSettings(); layoutVF(); buildPanel(); })));
+  if (s.dev === 'canon') {
+    const lens = o.lens;
+    const g1 = el('div', { class: 'grp' },
+      el('div', { class: 'row' }, el('span', { class: 'lbl', text: 'Ống kính' }), selectEl('lens', dev.lenses.map(l => [l.id, l.name]), s.lens, (v) => { const L = dev.lenses.find(x => x.id === v); s.lens = v; s.focal = clamp(s.focal, L.fMin, L.fMax); if (L.fMin === L.fMax) s.focal = L.fMin; persistSettings(); buildPanel(); })),
+      lens.fMin !== lens.fMax ? el('div', { class: 'row' }, el('span', { class: 'lbl', text: 'Tiêu cự' }), el('input', { type: 'range', id: 'focal', min: lens.fMin, max: lens.fMax, step: 1, value: s.focal, oninput: (e) => { s.focal = +e.target.value; refreshPanel(); }, onchange: persistSettings })) : null,
+      el('div', { class: 'note', id: 'focal-note', text: `${Math.round(o.f)}mm trên APS-C ≈ ${Math.round(o.eq)}mm full-frame · khẩu lớn nhất ${fmtN(o.nMin)} · lấy nét gần nhất ${o.minFocus} m` }));
+    const g2 = el('div', { class: 'grp' },
+      el('span', { class: 'lbl', text: 'Chế độ chụp · ' + MODE_NAMES[s.mode] }),
+      seg(dev.modes.map(m => [m, m]), s.mode, (v) => { s.mode = v; if (v === 'A+') { s.wb = 'auto'; s.isoAuto = true; } persistSettings(); buildPanel(); }, 'Chế độ'),
+      dial('Tốc độ', fmtShutter(ex.t), change(x => { x.t = stepList(dev.shutterList, ex.t, -1); }), change(x => { x.t = stepList(dev.shutterList, ex.t, 1); }), { auto: !['Tv', 'M'].includes(s.mode), disabled: !['Tv', 'M'].includes(s.mode) }),
+      dial('Khẩu độ', fmtN(ex.N), change(x => { x.N = stepList(AP_STOPS.filter(a => a >= o.nMin - 0.01 && a <= o.nMax), ex.N, -1); }), change(x => { x.N = stepList(AP_STOPS.filter(a => a >= o.nMin - 0.01 && a <= o.nMax), ex.N, 1); }), { auto: !['Av', 'M'].includes(s.mode), disabled: !['Av', 'M'].includes(s.mode) }),
+      dial('ISO', (s.isoAuto || s.mode === 'A+' ? 'A ' : '') + ex.iso, change(x => { x.isoAuto = false; x.iso = stepList(dev.isoList, ex.iso, -1); }), change(x => { x.isoAuto = false; x.iso = stepList(dev.isoList, ex.iso, 1); }), { auto: s.isoAuto || s.mode === 'A+', disabled: s.mode === 'A+' }),
+      el('div', { class: 'row' }, el('span', { class: 'note', text: 'ISO tự động: nâng ISO khi tốc độ chậm hơn mức an toàn cầm tay' }), tog('Auto', s.isoAuto, change(x => { x.isoAuto = !x.isoAuto; }), 'iso-auto')),
+      dial('Bù sáng', (s.comp > 0 ? '+' : '') + s.comp.toFixed(1), change(x => { x.comp = stepList(EV_COMP, x.comp, -1); }), change(x => { x.comp = stepList(EV_COMP, x.comp, 1); }), { disabled: s.mode === 'M' && !s.isoAuto }));
+    const g3 = el('div', { class: 'grp' },
+      el('div', { class: 'row' }, el('span', { class: 'lbl', text: 'Đo sáng' }), selectEl('meter', [['eval', 'Đánh giá (Evaluative)'], ['partial', 'Một phần (9%)'], ['spot', 'Điểm (Spot 3.5%)'], ['center', 'Trung tâm']], s.meter, (v) => { s.meter = v; persistSettings(); })),
+      el('div', { class: 'row' }, el('span', { class: 'lbl', text: 'Cân bằng trắng' }), selectEl('wb', WB_PRESETS.map(w => [w.id, w.name]), s.wb, (v) => { s.wb = v; persistSettings(); buildPanel(); })),
+      s.wb === 'kelvin' ? el('div', { class: 'row' }, el('input', { type: 'range', id: 'kelvin', min: 2500, max: 10000, step: 100, value: s.kelvin, oninput: (e) => { s.kelvin = +e.target.value; e.target.nextSibling.textContent = s.kelvin + 'K'; }, onchange: persistSettings }), el('span', { class: 'mono', text: s.kelvin + 'K' })) : null,
+      el('div', { class: 'row' }, el('span', { class: 'lbl', text: 'Picture Style' }), selectEl('style', STYLES.canon.map(x => [x.id, x.name]), s.style, (v) => { s.style = v; persistSettings(); })),
+      el('div', { class: 'row' }, el('span', { class: 'lbl', text: 'Kính lọc' }), selectEl('nd', dev.nd.map(n => [String(n.stops), n.name]), String(s.nd || 0), (v) => { s.nd = +v; persistSettings(); })));
+    const g4 = el('div', { class: 'grp' },
+      el('span', { class: 'lbl', text: 'Lấy nét' }),
+      seg([['one', 'ONE SHOT'], ['servo', 'AI SERVO'], ['mf', 'MF']], s.af, (v) => { s.af = v; persistSettings(); buildPanel(); }, 'Chế độ AF'),
+      s.af === 'mf' ? el('div', { class: 'row' }, el('input', { type: 'range', id: 'mf', min: 0, max: 1, step: 0.001, value: mfToSlider(s.focusDist, o.minFocus), oninput: (e) => { s.focusDist = sliderToMf(+e.target.value, o.minFocus); } }), el('span', { class: 'mono', id: 'mf-v', text: fmtDist(s.focusDist) })) : null,
+      el('div', { class: 'toggles' }, tog('Nhận diện mắt', s.face, change(x => { x.face = !x.face; }), 't-face'), tog('Lấy nét lại (F)', false, () => focusAt(G.af.point.x, G.af.point.y), 't-refocus')));
+    P.append(g1, g2, g3, g4);
+  } else {
+    const g1 = el('div', { class: 'grp' },
+      seg(dev.modes.map(m => [m, MODE_NAMES[m].toUpperCase()]), s.mode, (v) => { s.mode = v; if (v === 'portrait' && s.zoom < 1) s.zoom = 1; persistSettings(); buildPanel(); }, 'Chế độ'),
+      el('div', { class: 'lens-chips' }, ...[0.5, 1, 2, 3].map(z => el('button', { 'aria-pressed': String(Math.abs(s.zoom - z) < 0.05), disabled: s.mode === 'portrait' && z < 1 ? true : null, onclick: change(x => { x.zoom = z; }), text: z === 0.5 ? '.5×' : z + '×' }))),
+      el('div', { class: 'row' }, el('span', { class: 'lbl', text: 'Zoom' }), el('input', { type: 'range', id: 'zoom', min: s.mode === 'portrait' ? 1 : 0.5, max: s.mode === 'portrait' ? 3 : 15, step: 0.1, value: s.zoom, oninput: (e) => { s.zoom = +e.target.value; refreshPanel(); }, onchange: persistSettings })),
+      el('div', { class: 'note', id: 'focal-note', text: `${o.lens.name} · ≈${Math.round(o.eq)}mm${o.digital > 1.02 ? ` · zoom số ${o.digital.toFixed(1)}×` : ''}` }));
+    const g2 = el('div', { class: 'grp' },
+      el('div', { class: 'row' }, el('span', { class: 'lbl', text: 'Phơi sáng' }), el('input', { type: 'range', id: 'iexp', min: -2, max: 2, step: 0.1, value: s.comp, oninput: (e) => { s.comp = +e.target.value; e.target.nextSibling.textContent = (s.comp > 0 ? '+' : '') + s.comp.toFixed(1); }, onchange: persistSettings }), el('span', { class: 'mono', text: (s.comp > 0 ? '+' : '') + s.comp.toFixed(1) })),
+      s.mode === 'portrait' ? el('div', { class: 'row' }, el('span', { class: 'lbl', text: 'Độ sâu' }), el('input', { type: 'range', id: 'depth', min: 0, max: 1, step: 0.001, value: Math.log(s.depthN / 1.4) / Math.log(16 / 1.4), oninput: (e) => { const v = 1.4 * Math.pow(16 / 1.4, +e.target.value); s.depthN = AP_STOPS[nearestIndex(AP_STOPS, v)]; e.target.nextSibling.textContent = 'ƒ' + s.depthN; }, onchange: persistSettings }), el('span', { class: 'mono', text: 'ƒ' + s.depthN })) : null,
+      s.mode === 'night' ? el('div', { class: 'note', text: `Ban đêm ghép nhiều khung hình ngắn trong ${G.player.tripod ? 'tối đa 10″ (đang dùng chân máy)' : 'tối đa 3″ khi cầm tay'}. Máy giữ yên thì ảnh nét; vật di chuyển sẽ nhòe.` }) : null,
+      s.mode === 'photo' ? tog('Live: Phơi sáng dài', s.liveLong, change(x => { x.liveLong = !x.liveLong; }), 't-live') : null,
+      s.mode === 'pro' ? dial('Tốc độ', fmtShutter(s.t), change(x => { x.t = stepList(dev.shutterList, x.t, -1); }), change(x => { x.t = stepList(dev.shutterList, x.t, 1); })) : null,
+      s.mode === 'pro' ? dial('ISO', String(s.iso), change(x => { x.iso = stepList(dev.isoList, x.iso, -1); }), change(x => { x.iso = stepList(dev.isoList, x.iso, 1); })) : null,
+      s.mode === 'pro' ? el('div', { class: 'row' }, el('span', { class: 'lbl', text: 'Cân bằng trắng' }), selectEl('wb', WB_PRESETS.map(w => [w.id, w.name]), s.wb, (v) => { s.wb = v; persistSettings(); buildPanel(); })) : null,
+      s.mode === 'pro' && s.wb === 'kelvin' ? el('div', { class: 'row' }, el('input', { type: 'range', id: 'kelvin', min: 2500, max: 10000, step: 100, value: s.kelvin, oninput: (e) => { s.kelvin = +e.target.value; e.target.nextSibling.textContent = s.kelvin + 'K'; }, onchange: persistSettings }), el('span', { class: 'mono', text: s.kelvin + 'K' })) : null,
+      el('div', { class: 'row' }, el('span', { class: 'lbl', text: 'Phong cách' }), selectEl('style', STYLES.iphone.map(x => [x.id, x.name]), s.style, (v) => { s.style = v; persistSettings(); })),
+      el('div', { class: 'toggles' }, tog('Nhận diện mặt', s.face, change(x => { x.face = !x.face; }), 't-face'), tog('Bỏ khóa điểm chạm', false, () => { G.af.meterPoint = null; G.af.lock = null; G.af.point = { x: 0.5, y: 0.5 }; }, 't-unlock')),
+      el('div', { class: 'note', text: 'Chạm vào khung để lấy nét và đo sáng tại điểm đó, như ứng dụng Camera.' }));
+    P.append(g1, g2);
+  }
+  P.append(el('div', { class: 'grp' },
+    el('span', { class: 'lbl', text: 'Tầm máy & hỗ trợ' }),
+    seg(HEIGHTS.map((h, i) => [i, h.name]), G.player.height, (v) => { G.player.height = v; buildPanel(); }, 'Tầm máy'),
+    el('div', { class: 'toggles' },
+      tog('Chân máy (T)', G.player.tripod, () => { toggleTripod(); buildPanel(); }, 't-tripod'),
+      tog('Lưới 1/3 (G)', G.view.grid, () => { G.view.grid = !G.view.grid; buildPanel(); }, 't-grid'),
+      tog('Cân bằng (L)', G.view.level, () => { G.view.level = !G.view.level; buildPanel(); }, 't-level'),
+      tog('Histogram', G.view.hist, () => { G.view.hist = !G.view.hist; buildPanel(); }, 't-hist'))));
+  P.append(el('div', { class: 'shutter-row' },
+    el('div', {}, el('div', { class: 'lbl', text: 'Thông số chụp' }), el('div', { class: 'mono', id: 'readout', text: '' })),
+    el('button', { class: 'shutter' + (s.dev === 'iphone' ? ' phone' : ''), 'aria-label': 'Chụp (Space)', onclick: capture })));
+}
+function refreshPanel() {
+  const s = st(), o = optics(s);
+  const fn = $('focal-note');
+  if (fn) fn.textContent = s.dev === 'canon' ? `${Math.round(o.f)}mm trên APS-C ≈ ${Math.round(o.eq)}mm full-frame · khẩu lớn nhất ${fmtN(o.nMin)} · lấy nét gần nhất ${o.minFocus} m` : `${o.lens.name} · ≈${Math.round(o.eq)}mm${o.digital > 1.02 ? ` · zoom số ${o.digital.toFixed(1)}×` : ''}`;
+  const f = $('focal'); if (f && document.activeElement !== f) f.value = s.focal;
+  const z = $('zoom'); if (z && document.activeElement !== z) z.value = s.zoom;
+  for (const [id, on] of [['t-tripod', G.player.tripod], ['t-grid', G.view.grid], ['t-level', G.view.level]]) { const b = $(id); if (b) b.setAttribute('aria-pressed', String(on)); }
+}
+setInterval(() => {
+  if (G.screen !== 'shoot' || !G.ex) return;
+  const ex = G.ex;
+  const set = (k, v) => { const d = document.querySelector(`[data-dial="${k}"]`); if (d) d.textContent = v; };
+  if (st().dev === 'canon') { set('Tốc độ', fmtShutter(ex.t)); set('Khẩu độ', fmtN(ex.N)); set('ISO', ((st().isoAuto || st().mode === 'A+') ? 'A ' : '') + ex.iso); }
+  const mv = $('mf-v'); if (mv) mv.textContent = fmtDist(st().focusDist);
+}, 200);
+const mfToSlider = (d, mn) => clamp((1 / mn - 1 / Math.max(d, mn)) / (1 / mn), 0, 1);
+const sliderToMf = (v, mn) => { const inv = (1 - v) / mn; return inv < 1e-3 ? 2000 : 1 / inv; };
+
+// ------------------------------------------------------------------ capture
+async function capture() {
+  if (G.busy || G.screen !== 'shoot') return;
+  G.busy = true;
+  const s = st(), o = optics(s), dev = DEVICES[s.dev], S = G.scene;
+  const ex = resolveExposure(s, o, G.meter.ev, { tripod: G.player.tripod });
+  const K = currentWBK(s);
+  const P = baseP(s, o, ex, K);
+  const tExp = s.dev === 'iphone' && s.mode === 'night' ? ex.nightT : s.dev === 'iphone' && s.liveLong ? 2.0 : ex.t;
+  const omega = shakeRate(s, o, G.player.tripod);
+  shutterSound(dev.kind, tExp);
+  const capW = s.dev === 'canon' ? 1800 : 1600, capH = Math.round(capW / dev.aspect);
+  // base pose
+  updateCamera();
+  const base = { pos: cam.position.clone(), rot: cam.rotation.clone() };
+  const sDir = Math.random() * Math.PI * 2;
+  const shakeAt = (u) => { // u in [0,1] across the exposure
+    const a = omega * tExp * (u - 0.5);
+    const wob = omega * tExp * 0.18 * Math.sin(u * 9.4 + sDir);
+    return { dx: Math.cos(sDir) * a - Math.sin(sDir) * wob, dy: Math.sin(sDir) * a + Math.cos(sDir) * wob };
+  };
+  const shakePx = omega * tExp * o.f / o.sensorW * 1500;
+  let n = clamp(Math.ceil(shakePx / 1.1), 8, 48);
+  if (S.motion && tExp > 1 / 60) n = Math.max(n, tExp >= 0.5 ? 72 : tExp >= 1 / 8 ? 32 : 16);
+  if (G.modelState.walking && tExp > 1 / 1000) n = Math.max(n, clamp(Math.ceil(tExp * 400), 8, 48));
+  if (S.vehicles && tExp >= 0.4) n = Math.max(n, Math.min(200, Math.round(55 * tExp)));
+  const t0 = G.time;
+  const poseFrame = (i, N) => {
+    const u = i < 0 ? 0.5 : (i + 0.5) / N;
+    const t = t0 + tExp * u;
+    cam.position.copy(base.pos); cam.rotation.copy(base.rot);
+    if (i >= 0) { const sh = shakeAt(u); cam.rotation.y += sh.dx; cam.rotation.x += sh.dy; }
+    cam.updateMatrixWorld();
+    S.update(t, cam); modelTick(t, 0);
+  };
+  const vfEl = $('vf');
+  if (dev.kind === 'dslr') vfEl.classList.add('blackout');
+  const busy = $('vf-busy');
+  if (tExp >= 0.5) { busy.classList.add('show'); $('vf-busy-t').textContent = s.mode === 'night' && s.dev === 'iphone' ? `Giữ yên… ${Math.round(tExp)}″` : `Đang phơi sáng ${fmtShutter(tExp)}…`; }
+  await new Promise(r => setTimeout(r, Math.min(tExp, 2.2) * 1000 * 0.6 + 60));
+  let shot;
+  try {
+    shot = await pipe.capture(S.scene, cam, P, capW, capH, n, poseFrame, null);
+  } catch (e) {
+    console.error(e); toast('Không chụp được: ' + (e.message || e)); G.busy = false; vfEl.classList.remove('blackout'); busy.classList.remove('show'); return;
+  }
+  // restore the live world at the exposure midpoint for analysis
+  poseFrame(-1, n);
+  const A = analyse(shot, { s, o, ex, K, tExp, omega, shakePx, t0, P });
+  poseFrame(-1, n);
+  vfEl.classList.remove('blackout'); busy.classList.remove('show');
+  G.time = t0 + tExp;
+  renderer.setSize(vfSize.w, vfSize.h, false);
+  const learner = learnerFor();
+  let taste = null;
+  if (learner.n >= 3) { const f = extractFeatures(shot); taste = learner.score(f.vec); if (taste) taste.kind = learnerKind(); }
+  const penalty = G.attempt.opened.reduce((a, i) => a + HINT_COST[i], 0);
+  const R = judge(G.level, A, { taste, penalty });
+  const entry = { id: Date.now(), level: G.level, R, A, url: shot.toDataURL('image/jpeg', 0.92), canvas: shot, exif: exifLine(s, o, ex, tExp) };
+  G.gallery.unshift(entry); if (G.gallery.length > 24) G.gallery.pop();
+  G.attempt.shots.push(entry);
+  const prev = getSave().progress[G.level.id];
+  if (!prev || R.total > prev.best) save(d => { d.progress[G.level.id] = { best: R.total, stars: Math.max(R.stars, prev?.stars || 0) }; });
+  else if (R.stars > (prev.stars || 0)) save(d => { d.progress[G.level.id].stars = R.stars; });
+  updateCount();
+  G.busy = false;
+  showResult(entry);
+}
+function exifLine(s, o, ex, tExp) {
+  if (s.dev === 'canon') return `Canon EOS 800D · ${o.lens.name} · ${Math.round(o.f)}mm (≈${Math.round(o.eq)}mm) · ${fmtN(ex.N)} · ${fmtShutter(ex.t)} · ISO ${ex.iso}${s.nd ? ' · ND ' + s.nd + ' stop' : ''}${G.player.tripod ? ' · chân máy' : ''}`;
+  return `iPhone 15 Pro · ${o.lens.name} · ≈${Math.round(o.eq)}mm · ${MODE_NAMES[s.mode]}${s.mode === 'portrait' ? ' ƒ' + s.depthN : ' ƒ' + o.nMin} · ${fmtShutter(tExp)} · ISO ${ex.iso}${s.liveLong ? ' · Phơi sáng dài' : ''}`;
+}
+function learnerKind() { return (G.level.cat === 'landscape' || !G.modelState.visible) ? 'landscape' : 'aesthetic'; }
+function learnerFor() { return new Learner(getSave().learners[learnerKind()]); }
+
+function analyse(shot, { s, o, ex, K, tExp, omega, shakePx, t0, P }) {
+  const S = G.scene;
+  const stats = imageStats(shot);
+  const synth = s.dev === 'iphone' && s.mode === 'portrait';
+  const fmm = synth ? o.eq : o.f, sw = synth ? 36 : o.sensorW, Nn = synth ? s.depthN : ex.N;
+  const coc = (D) => { const S2 = Math.max(s.focusDist * 1000, fmm * 1.05), Dm = Math.max(D * 1000, fmm * 1.05); return Math.abs((fmm / Nn) * fmm * (Dm - S2) / (Dm * (S2 - fmm))) / sw * 1500; };
+  const diffPx = 2.44 * 0.00055 * ex.N / o.sensorW * 1500 * 0.5;
+  const total = (c, m) => Math.sqrt(c * c + shakePx * shakePx + (m || 0) ** 2 + diffPx * diffPx);
+  const A = {
+    sceneId: G.sceneId, stats, roll: G.player.roll * 180 / Math.PI, shakePx, diffPx, digital: o.digital,
+    t: tExp, iso: ex.iso, eq: o.eq, noise: P.noise, wbK: K, sceneK: S.kelvin,
+    idealK: S.kelvin + ({ park: 900, beach: 1300, lake: 0, night: 500, studio: 0 }[G.sceneId] || 0),
+    shutterText: fmtShutter(tExp), apertureText: fmtN(ex.N),
+  };
+  // subject
+  const M = G.model;
+  if (M && M.root.visible) {
+    const kp = M.keypoints();
+    const pr = (k) => project(kp[k]);
+    const eyeL = pr('eyeL'), eyeR = pr('eyeR'), top = pr('headTop'), chin = pr('chin'), face = pr('face');
+    const fwd = kp.nose.clone().sub(kp.face).normalize();
+    const toCam = cam.position.clone().sub(kp.face).normalize();
+    const faceVisible = face.inFrame && fwd.dot(toCam) > 0.3;
+    const dL = cam.position.distanceTo(kp.eyeL), dR = cam.position.distanceTo(kp.eyeR);
+    // subject motion: where the eye was at shutter open vs close, camera held still
+    S.update(t0, cam); modelTick(t0, 0); const e0 = project(M.keypoints().eyeL);
+    S.update(t0 + tExp, cam); modelTick(t0 + tExp, 0); const e1 = project(M.keypoints().eyeL);
+    S.update(t0 + tExp / 2, cam); modelTick(t0 + tExp / 2, 0);
+    const motionPx = Math.hypot(e1.x - e0.x, (e1.y - e0.y) / o.aspect) * 1500;
+    const names = { ankleL: 'cổ chân', ankleR: 'cổ chân', kneeL: 'đầu gối', kneeR: 'đầu gối', wristL: 'cổ tay', wristR: 'cổ tay', elbowL: 'khuỷu tay', elbowR: 'khuỷu tay', neck: 'cổ' };
+    const cuts = new Set();
+    for (const [k, nm] of Object.entries(names)) {
+      const p = pr(k); if (p.behind) continue;
+      const nearEdge = (Math.abs(p.y - 1) < 0.035) || (Math.abs(p.x) < 0.025) || (Math.abs(p.x - 1) < 0.025);
+      if (nearEdge && p.y > 0) cuts.add(nm);
+    }
+    const lowPts = ['toeL', 'toeR', 'ankleL', 'ankleR'].map(pr);
+    const lowest = Math.max(...lowPts.map(p => p.y));
+    const inFrame = face.inFrame || pr('center').inFrame;
+    const fullBody = top.y >= 0 && lowest <= 1 && ['headTop', 'toeL', 'toeR', 'wristL', 'wristR'].every(k => { const p = pr(k); return p.x >= 0 && p.x <= 1; });
+    const headH = Math.abs(chin.y - top.y);
+    const fr = headH * 0.32;
+    const faceLum = faceVisible ? stats.region(face.x - fr / o.aspect * 0.9, face.y - fr, face.x + fr / o.aspect * 0.9, face.y + fr * 0.9) : null;
+    const shL = pr('shoulderL'), shR = pr('shoulderR'), hL = pr('hipL'), hR = pr('hipR');
+    const bx0 = Math.min(shL.x, shR.x, hL.x, hR.x), bx1 = Math.max(shL.x, shR.x, hL.x, hR.x), by0 = Math.min(shL.y, shR.y), by1 = Math.max(hL.y, hR.y);
+    const bodyLum = inFrame ? stats.region(bx0 + (bx1 - bx0) * 0.25, by0 + (by1 - by0) * 0.1, bx1 - (bx1 - bx0) * 0.25, by1 - (by1 - by0) * 0.1) : null;
+    // background: rays around the subject that land well behind it
+    const subjD = Math.min(dL, dR);
+    const c = pr('center');
+    const rad = Math.max(0.08, headH * 1.4);
+    const bg = [];
+    for (let i = 0; i < 16; i++) {
+      const a = i / 16 * Math.PI * 2; const nx = c.x + Math.cos(a) * rad * 1.3 / o.aspect, ny = c.y + Math.sin(a) * rad * 1.1 - headH * 0.6;
+      if (nx < 0 || nx > 1 || ny < 0 || ny > 1) continue;
+      const d = raycastAt(nx, ny, true);
+      if (d > subjD + 0.8) bg.push(coc(Math.min(d, 1e4)));
+    }
+    bg.sort((a, b) => a - b);
+    const sunDir = S.sunDir;
+    let backlitCos = -1;
+    if (sunDir) { const v = kp.center.clone().sub(cam.position).setY(0).normalize(); backlitCos = v.dot(sunDir.clone().setY(0).normalize()); }
+    A.subject = {
+      inFrame, faceVisible, faceLum, bodyLum, fullBody, headH, headTop: top.y, bodyH: clamp(lowest, 0, 1) - clamp(top.y, 0, 1),
+      cocEye: Math.min(coc(dL), coc(dR)), eyesBlur: [total(coc(dL), motionPx), total(coc(dR), motionPx)],
+      eyeBlur: total(Math.min(coc(dL), coc(dR)), motionPx), motionPx, jointCuts: [...cuts],
+      anchor: faceVisible && headH > 0.06 ? { x: (eyeL.x + eyeR.x) / 2, y: (eyeL.y + eyeR.y) / 2 } : inFrame ? (face.inFrame ? face : c) : c,
+      bgBlur: bg.length ? bg[Math.floor(bg.length / 2)] : 0, backlitCos,
+    };
+  }
+  // landscape depth: worst blur over a grid of rays
+  let worst = 0;
+  for (let y = 0; y < 4; y++) for (let x = 0; x < 6; x++) {
+    const d = raycastAt((x + 0.5) / 6, (y + 0.5) / 4, false);
+    worst = Math.max(worst, coc(Math.min(d, 1e4)));
+  }
+  A.deepBlur = Math.sqrt(worst * worst + diffPx * diffPx);
+  // horizon
+  if (S.horizon) {
+    const fwd = new THREE.Vector3(-Math.sin(G.player.yaw), 0, -Math.cos(G.player.yaw));
+    const far = cam.position.clone().addScaledVector(fwd, S.horizon.far ? 3000 : 280); far.y = S.horizon.y;
+    const p = project(far); A.horizonY = p.behind ? null : p.y;
+  }
+  if (S.sunDir) { const sp = project(cam.position.clone().addScaledVector(S.sunDir, 1500)); A.sun = { x: sp.x, y: sp.y, inFrame: sp.inFrame }; }
+  A.poi = (S.poi || []).map(q => { const pos = q.pos || cam.position.clone().addScaledVector(q.dir, 1500); const p = project(pos); return { name: q.name, x: p.x, y: p.y, inFrame: p.inFrame }; });
+  if (S.vehicles) {
+    const a = S.vehicles(t0), b = S.vehicles(t0 + tExp);
+    let best = 0;
+    a.forEach((v, i) => {
+      for (const zOff of [-2, 2]) {
+        const p0 = project(new THREE.Vector3(v.x, 0.8, v.z + zOff)), p1 = project(new THREE.Vector3(b[i].x, 0.8, b[i].z + zOff));
+        if (p0.behind && p1.behind) continue;
+        const cl = (p) => ({ x: clamp(p.x, 0, 1), y: clamp(p.y, 0, 1) });
+        if (!p0.inFrame && !p1.inFrame) continue;
+        const q0 = cl(p0), q1 = cl(p1);
+        best = Math.max(best, Math.hypot(q1.x - q0.x, (q1.y - q0.y) / o.aspect));
+      }
+    });
+    A.trail = best;
+  }
+  A.skyLum = stats.region(0, 0, 1, 0.3);
+  return A;
+}
+
+// ------------------------------------------------------------------ result
+function showResult(entry) {
+  const { R, A } = entry;
+  const L = entry.level;
+  const stars = el('span', { class: 'stars' }); for (let k = 0; k < 3; k++) stars.append(el('span', { class: k < R.stars ? '' : 'off', text: '★' }));
+  const bars = el('div', { class: 'bars' }, ...R.parts.map(p => {
+    const pct = Math.round(p.s * 100);
+    return el('div', { class: 'bar' },
+      el('b', { text: p.name }), el('span', { class: 'mono', text: `${Math.round(p.s * p.max)}/${p.max}` }),
+      el('div', { class: 'track' }, el('i', { class: pct >= 75 ? '' : pct >= 45 ? 'mid' : 'low', style: { width: pct + '%' } })),
+      el('p', { text: p.notes.join(' ') }));
+  }));
+  const checks = R.checks.length ? el('div', {}, el('div', { class: 'lbl', style: { marginBottom: '6px' }, text: 'Nhiệm vụ' }), el('ul', { class: 'checks' }, ...R.checks.map(c => el('li', { class: c.ok ? 'ok' : 'no' }, el('span', { class: 'm', text: c.ok ? '✓' : '✗' }), el('span', {}, c.text, el('span', { class: 'muted', text: ' · ' + c.detail })))))) : null;
+  const aiBox = el('div', { class: 'ai-box' },
+    el('div', { class: 'row' }, el('b', { text: 'Gu AI (học trên máy)' }), el('span', { class: 'mono', text: R.ai ? R.ai.score + '/100' : 'chưa học' })),
+    el('div', { class: 'txt', text: R.ai ? (R.ai.advice.length ? R.ai.advice.join('\n') : 'Ảnh này rất giống bộ ảnh mẫu bạn đã dạy.') : `Dạy AI ít nhất 3 ảnh ${learnerKind() === 'landscape' ? 'phong cảnh' : 'chân dung'} bạn thích trong Phòng AI để có điểm Gu AI (chiếm 15% tổng điểm).` }),
+    el('div', { class: 'row' }, el('span', { class: 'note', text: 'Thích tấm này? Thêm vào bộ học để AI hiểu gu của bạn.' }),
+      el('button', { class: 'btn small', onclick: (e) => { addShotToLearner(entry); e.target.disabled = true; e.target.textContent = 'Đã thêm'; }, text: 'Thêm vào bộ học' })));
+  const content = el('div', { class: 'result' },
+    el('div', {}, el('img', { src: entry.url, alt: 'Ảnh vừa chụp' }), el('div', { class: 'exif', text: entry.exif })),
+    el('div', { style: { display: 'flex', flexDirection: 'column', gap: '14px', minWidth: 0 } },
+      el('div', { class: 'scorebig' }, el('span', { class: 'n', text: String(R.total) }), el('div', {}, stars, el('div', { class: 'muted', text: R.penalty ? `Điểm gốc ${R.base} − ${R.penalty} do mở gợi ý` : `Mốc sao: ${STAR_AT.join(' / ')}` }))),
+      checks, bars, aiBox,
+      el('div', { class: 'row', style: { flexWrap: 'wrap', gap: '8px', justifyContent: 'flex-start' } },
+        el('button', { class: 'btn primary', onclick: () => m.close(), text: 'Chụp tiếp' }),
+        el('button', { class: 'btn', onclick: () => downloadShot(entry), text: 'Lưu ảnh' }),
+        nextLevel(L) && R.stars >= 1 ? el('button', { class: 'btn', onclick: () => { m.close(); startLevel(nextLevel(L).id); }, text: 'Màn tiếp theo →' }) : null)));
+  const m = modal(`${L.free ? 'Chụp tự do' : L.title} · ${R.total} điểm`, content);
+  void A;
+}
+function nextLevel(L) { if (L.free) return null; const list = LEVELS.filter(x => x.cat === L.cat); return list[list.indexOf(L) + 1] || null; }
+function addShotToLearner(entry) {
+  const f = extractFeatures(entry.canvas);
+  const kind = (entry.level.cat === 'landscape' || !entry.A.subject) ? 'landscape' : 'aesthetic';
+  save(d => { d.learners[kind].push({ f: f.vec, thumb: thumbOf(entry.canvas), src: 'shot', at: Date.now() }); if (d.learners[kind].length > 60) d.learners[kind].shift(); });
+  toast(`Đã thêm vào bộ học ${kind === 'landscape' ? 'phong cảnh' : 'ảnh đẹp'}.`);
+}
+async function downloadShot(entry) {
+  const name = `phoi-sang-${entry.level.id}-${entry.R.total}.jpg`;
+  const blob = await new Promise(r => entry.canvas.toBlob(r, 'image/jpeg', 0.94));
+  const dl = await (window.claude?.use?.('downloads') ?? Promise.resolve(null)).catch(() => null);
+  if (dl) {
+    try { await dl.save({ filename: name, data: blob }); toast('Đã lưu ảnh.'); }
+    catch (e) { if (e.code !== 'declined') toast('Không lưu được ảnh ở đây. Bạn có thể nhấn giữ hoặc chuột phải vào ảnh để lưu.'); }
+    return;
+  }
+  const a = el('a', { href: URL.createObjectURL(blob), download: name }); document.body.append(a); a.click(); a.remove();
+}
+
+// ------------------------------------------------------------------ hints, objectives, gallery, help
+function updateHintCost() { const used = G.attempt.opened?.reduce((a, i) => a + HINT_COST[i], 0) || 0; $('sh-hint-cost').textContent = used ? `−${used}` : ''; }
+function updateCount() { $('sh-count').textContent = String(G.attempt.shots?.length || 0); }
+function showHints() {
+  const L = G.level;
+  const wrap = el('div', { style: { display: 'flex', flexDirection: 'column', gap: '10px' } },
+    el('p', { class: 'muted', style: { margin: 0 }, text: 'Mỗi gợi ý mở ra sẽ trừ điểm cho mọi tấm chụp tiếp theo trong lượt chơi này. Gợi ý sau chi tiết hơn và trừ nhiều hơn.' }));
+  const render = () => {
+    wrap.querySelectorAll('.hint-card').forEach(n => n.remove());
+    L.hints.forEach((h, i) => {
+      const open = G.attempt.opened.includes(i);
+      wrap.append(el('div', { class: 'hint-card' + (open ? ' open' : '') },
+        el('div', { class: 'row' }, el('b', { text: `Gợi ý ${i + 1}` }), el('span', { class: 'mono', style: { color: 'var(--bad)' }, text: `−${HINT_COST[i]} điểm` })),
+        open ? el('div', { text: h }) : el('button', { class: 'btn small', onclick: () => { G.attempt.opened.push(i); updateHintCost(); render(); }, text: `Mở gợi ý (−${HINT_COST[i]})` })));
+    });
+  };
+  render();
+  modal('Gợi ý khi bí', wrap, { wide: false });
+}
+function showObjectives() {
+  const L = G.level;
+  const c = el('div', { style: { display: 'flex', flexDirection: 'column', gap: '12px' } },
+    el('p', { style: { margin: 0 }, text: L.brief }),
+    L.objectives.length ? el('ul', { class: 'objectives' }, ...L.objectives.map(o => el('li', { text: o.text }))) : el('p', { class: 'muted', text: 'Không có nhiệm vụ cụ thể.' }),
+    el('p', { class: 'note', text: L.objectives.length ? 'Thang điểm: Nhiệm vụ 40 · Bố cục 20 · Phơi sáng 15 · Độ nét 15 · Ánh sáng & màu 10. Có bộ học AI thì Gu AI chiếm 15%.' : 'Thang điểm: Bố cục 32 · Phơi sáng 25 · Độ nét 25 · Ánh sáng & màu 18. Có bộ học AI thì Gu AI chiếm 15%.' }),
+    el('button', { class: 'btn primary', onclick: () => m.close(), text: 'Bắt đầu chụp' }));
+  const m = modal(L.free ? 'Chụp tự do' : L.title, c, { wide: false });
+}
+function showGallery() {
+  if (!G.gallery.length) { toast('Chưa có ảnh nào. Nhấn Space hoặc nút chụp.'); return; }
+  const grid = el('div', { class: 'thumbs', style: { gridTemplateColumns: 'repeat(auto-fill,minmax(180px,1fr))', gap: '10px' } },
+    ...G.gallery.map(e => el('button', { class: 'item', style: { flexDirection: 'column', alignItems: 'stretch', padding: '6px' }, onclick: () => { m.close(); showResult(e); } },
+      el('img', { src: e.url, alt: '', style: { width: '100%', borderRadius: '3px' } }),
+      el('div', { class: 'row' }, el('small', { class: 'muted', text: e.level.free ? 'Tự do' : e.level.title }), el('b', { class: 'mono', text: String(e.R.total) })))));
+  const m = modal('Ảnh đã chụp', grid);
+}
+function showHelp() {
+  const k = (a, b) => [el('span', {}, ...a.map(x => el('kbd', { text: x })).flatMap((n, i) => i ? [' ', n] : [n])), el('span', { text: b })];
+  const c = el('div', { style: { display: 'flex', flexDirection: 'column', gap: '14px' } },
+    el('div', { class: 'keys' },
+      ...k(['W', 'A', 'S', 'D'], 'Di chuyển (giữ Shift để đi nhanh)'), ...k(['Kéo chuột'], 'Xoay hướng máy · phím mũi tên cũng được'),
+      ...k(['Click'], 'Chọn điểm lấy nét (iPhone: lấy nét và đo sáng)'), ...k(['Cuộn', 'Z', 'X'], 'Zoom / đổi tiêu cự'),
+      ...k(['Space'], 'Bấm chụp'), ...k(['F'], 'Lấy nét lại tại điểm AF'), ...k(['Q', 'E', 'R'], 'Nghiêng máy, R để về thẳng'),
+      ...k(['C'], 'Đổi tầm máy: đứng, quỳ, sát đất'), ...k(['T'], 'Đặt / bỏ chân máy'), ...k(['G', 'L'], 'Lưới 1/3, thước cân bằng'),
+      ...k(['M'], 'Di chuyển mẫu: click lên mặt đất'), ...k(['H'], 'Gợi ý khi bí (trừ điểm)')),
+    el('p', { class: 'note', text: 'Mô phỏng: độ sâu trường ảnh tính bằng công thức thấu kính mỏng với kích thước cảm biến thật; tốc độ chậm làm nhòe theo rung tay và chuyển động; ISO cao tăng nhiễu; cân bằng trắng tính theo nhiệt độ màu Kelvin.' }),
+    el('button', { class: 'btn primary', onclick: () => m.close(), text: 'Đã hiểu' }));
+  const m = modal('Phím điều khiển', c, { wide: false });
+}
+
+// ------------------------------------------------------------------ model drawer
+let drawer = null;
+function closeDrawer() { drawer?.remove(); drawer = null; }
+function openModelDrawer() {
+  if (drawer) { closeDrawer(); return; }
+  drawer = el('div', { class: 'drawer', role: 'dialog', 'aria-label': 'Mẫu và tạo dáng' });
+  $('shoot').append(drawer);
+  refreshModelDrawer();
+}
+function refreshModelDrawer() {
+  if (!drawer) return;
+  const ms = G.modelState;
+  const sw = (m) => el('span', { class: 'sw' }, ...[m.skin, m.hair.color, m.top.color, m.bottom.color].map(c => el('i', { style: { background: c } })));
+  const models = el('div', { class: 'list' }, ...allModels().map(m => el('button', { class: 'item', 'aria-pressed': String(G.model?.params.name === m.name), onclick: () => { setModel(m); G.model.root.visible = ms.visible; refreshModelDrawer(); } }, sw(m), el('span', { class: 'grow' }, el('b', { text: m.name }), el('small', { text: `${m.height.toFixed(2)} m · ${topName(m.top.type)}${m.custom ? ' · tạo từ ảnh' : ''}` })))));
+  const poses = el('div', { class: 'list' }, ...allPoses().map(p => {
+    const on = ms.poseId === p.id;
+    return el('div', {},
+      el('button', { class: 'item', style: { width: '100%' }, 'aria-pressed': String(on), onclick: () => { ms.walking = false; applyPose(p.id); } },
+        el('span', { class: 'grow' }, el('b', { text: p.name }), el('small', { text: p.best || (p.custom ? 'Tư thế rút từ clip' : '') }))),
+      on && p.guide?.length ? el('ul', { class: 'objectives', style: { padding: '8px 4px 4px 6px' } }, ...p.guide.map(g => el('li', { text: g }))) : null);
+  }));
+  const lights = G.sceneId === 'studio' ? el('div', { class: 'grp' }, el('span', { class: 'lbl', text: 'Sơ đồ đèn studio' }),
+    seg(Object.entries(STUDIO_LIGHTS).map(([k, v]) => [k, v.name]), ms.light || 'rembrandt', (v) => { ms.light = v; G.scene.applyLight(v); refreshModelDrawer(); }, 'Đèn')) : null;
+  drawer.replaceChildren(
+    el('header', {}, el('h2', { style: { fontSize: '17px' }, text: 'Mẫu & tạo dáng' }), el('button', { class: 'btn small', onclick: closeDrawer, text: 'Đóng' })),
+    el('div', { class: 'scroll' },
+      el('div', { class: 'toggles' },
+        tog('Hiện mẫu', ms.visible, () => { ms.visible = !ms.visible; G.model.root.visible = ms.visible; refreshModelDrawer(); }),
+        tog('Di chuyển mẫu (M)', G.moveModel, () => { G.moveModel = !G.moveModel; vfMsg(G.moveModel ? 'Click lên mặt đất để đặt mẫu' : 'Đã tắt di chuyển mẫu'); refreshModelDrawer(); }),
+        tog('Quay về phía máy', ms.faceCam, () => { ms.faceCam = !ms.faceCam; ms.yaw = G.model.root.rotation.y - ms.yawOffset; refreshModelDrawer(); }),
+        tog('Nhìn vào ống kính', G.model.gaze === 'camera', () => { G.model.gaze = G.model.gaze === 'camera' ? 'away' : 'camera'; G.model.lookAtCam = G.model.gaze === 'camera'; refreshModelDrawer(); }),
+        tog('Mỉm cười', G.model.smile, () => { G.model.smile = !G.model.smile; refreshModelDrawer(); }),
+        G.scene.walk ? tog('Đi bộ trên lối', ms.walking, () => { ms.walking = !ms.walking; refreshModelDrawer(); }) : null),
+      el('div', { class: 'row' }, el('span', { class: 'lbl', text: 'Xoay người' }), el('input', { type: 'range', id: 'model-yaw', min: -180, max: 180, step: 5, value: Math.round(ms.yawOffset * 180 / Math.PI), oninput: (e) => { ms.yawOffset = +e.target.value * Math.PI / 180; } })),
+      lights,
+      el('div', { class: 'grp' }, el('span', { class: 'lbl', text: 'Hướng dẫn tạo dáng' }), el('ul', { class: 'objectives' }, ...POSE_SHORT_GUIDE.map(t => el('li', { text: t })))),
+      el('div', { class: 'grp' }, el('span', { class: 'lbl', text: 'Tư thế' }), poses),
+      el('div', { class: 'grp' }, el('span', { class: 'lbl', text: 'Người mẫu' }), models,
+        el('button', { class: 'btn small', onclick: () => { showScreen('lab'); openLab('avatar'); }, text: 'Tạo mẫu mới từ ảnh →' }))));
+}
+export function topName(t) { return { tshirt: 'áo thun', shirt: 'sơ mi', jacket: 'áo khoác', dress: 'đầm', aodai: 'áo dài', tank: 'áo ba lỗ' }[t] || t; }
+
+// ------------------------------------------------------------------ wiring
+$('nav-menu').onclick = () => showScreen('menu');
+$('nav-lab').onclick = () => { showScreen('lab'); openLab(); };
+$('nav-help').onclick = showHelp;
+$('sh-back').onclick = () => showScreen('menu');
+$('sh-hint').onclick = showHints;
+$('sh-obj').onclick = showObjectives;
+$('sh-gallery').onclick = showGallery;
+$('sh-model').onclick = openModelDrawer;
+onSaveChange(() => { if (G.screen === 'menu') renderMenu(); });
+
+initLab({ toast, getSave, save, onBack: () => showScreen('menu'), aiStatus: (t, on) => { const s = $('ai-status'); s.textContent = t; s.classList.toggle('on', !!on); } });
+
+function start(data) {
+  showScreen('menu');
+  if (data?.levelId && levelById(data.levelId)) startLevel(data.levelId);
+}
+window.claude?.hot?.snapshot?.(() => ({ levelId: G.screen === 'shoot' ? G.level?.id : null }));
+if (window.claude?.hot?.ready) window.claude.hot.ready(start); else start(window.claude?.hot?.data ?? {});
+window.__G = G;
