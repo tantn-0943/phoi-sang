@@ -7,6 +7,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { Character } from './character.js';
+import { measureBody, PoseSolver, skinLabel, limbAlign } from './posesolve.js';
 
 export const PROXY_LAYER = 1;
 export const REAL_MODELS = [
@@ -44,6 +45,29 @@ const CHILD = { 'Bip01 L UpperArm': 'Bip01 L Forearm', 'Bip01 L Forearm': 'Bip01
 // avatar bone ← driver joint whose rotation-from-rest is copied. Hands, feet and clavicles keep their
 // rest orientation relative to their parent, which follows the aimed limbs naturally.
 const TORSO = [['Bip01 Pelvis', 'hips'], ['Bip01 Spine', 'spine'], ['Bip01 Spine1', 'spine'], ['Bip01 Spine2', 'chest'], ['Bip01 Neck', 'neck'], ['Bip01 Head', 'head']];
+
+// Biped bones standing in for the canonical body parts of the pose solver
+const RB_BONES = { hips: 'Bip01 Pelvis', spine: 'Bip01 Spine', chest: 'Bip01 Spine2', neck: 'Bip01 Neck', head: 'Bip01 Head' };
+for (const S of ['L', 'R']) Object.assign(RB_BONES, { ['upperArm' + S]: `Bip01 ${S} UpperArm`, ['foreArm' + S]: `Bip01 ${S} Forearm`, ['hand' + S]: `Bip01 ${S} Hand`, ['thigh' + S]: `Bip01 ${S} Thigh`, ['shin' + S]: `Bip01 ${S} Calf`, ['foot' + S]: `Bip01 ${S} Foot` });
+function rbPart(name) {
+  const n = (name || '').replace(/_/g, ' ');
+  if (!n.startsWith('Bip01')) return null;
+  const side = / L /.test(n) ? 'L' : / R /.test(n) ? 'R' : '';
+  if (/Pelvis/.test(n) || n === 'Bip01') return 'hips';
+  if (/Spine[12]/.test(n)) return 'chest';
+  if (/Spine/.test(n)) return 'spine';
+  if (/Neck/.test(n)) return 'neck';
+  if (/Head|Face|Jaw|Eye|Lid|Lip|Brow|Cheek|Tongue|Teeth|Nose|Caninus|Masseter|Ear|Mouth|Chin|Forehead/i.test(n) && !side) return 'head';
+  if (!side) return null;
+  if (/Clavicle/.test(n)) return 'shoulder' + side;
+  if (/UpperArm|UpArmTwist/.test(n)) return 'upperArm' + side;
+  if (/Forearm|ForeTwist/.test(n)) return 'foreArm' + side;
+  if (/Hand|Finger/.test(n)) return 'hand' + side;
+  if (/Thigh/.test(n)) return 'thigh' + side;
+  if (/Calf/.test(n)) return 'shin' + side;
+  if (/Foot|Toe/.test(n)) return 'foot' + side;
+  return null;
+}
 
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _m = new THREE.Matrix4();
 
@@ -102,6 +126,27 @@ export class RealCharacter {
     for (const n of ['hips', 'spine', 'chest', 'neck', 'head']) {
       const mw = _m.multiplyMatrices(invRoot, this.driver.j[n].matrixWorld); const q = new THREE.Quaternion(); mw.decompose(_v, q, _v2); this.driverRestQ[n] = q;
     }
+    // limbs carry the driver's whole rotation (twist included) from a rest alignment with the driver
+    this.driverLimbQ = {}; this.limbQ0 = {};
+    for (const [bn, from, to] of LIMBS) {
+      if (!this.bones[bn] || !this.rest.dir[bn]) continue;
+      const a = this.driver.j[from].getWorldPosition(new THREE.Vector3()).applyMatrix4(invRoot), c = this.driver.j[to].getWorldPosition(new THREE.Vector3()).applyMatrix4(invRoot);
+      const q = new THREE.Quaternion(); _m.multiplyMatrices(invRoot, this.driver.j[from].matrixWorld).decompose(_v, q, _v2);
+      this.driverLimbQ[from] = q;
+      this.limbQ0[bn] = limbAlign(this.rest.dir[bn], c.sub(a), this.rest.q[bn]);
+    }
+    // the avatar's own body measurements for floor, seat and hand contacts
+    const bones = {}; for (const [k, n] of Object.entries(RB_BONES)) if (this.bones[n]) bones[k] = this.bones[n];
+    const meshes = []; this.avatar.traverse(o => { if (o.isSkinnedMesh) meshes.push(o); });
+    const rig = {
+      root: this.root, bones, meshes, resetHands: true,
+      fingerChains: (S) => [0, 1, 2, 3, 4].map(f => ({ thumb: f === 0, bones: ['', '1', '2'].map(k => this.bones[`Bip01 ${S} Finger${f}${k}`]).filter(Boolean) })).filter(c => c.bones.length),
+      knuckles: (S) => { const k = [this.bones[`Bip01 ${S} Finger11`], this.bones[`Bip01 ${S} Finger21`]].filter(Boolean); return k.length ? k : null; },
+      fingers: (S) => { const i = this.bones[`Bip01 ${S} Finger1`], l = this.bones[`Bip01 ${S} Finger4`]; return i && l ? { index: i, little: l } : null; }, label: skinLabel(b => rbPart(b.name)),
+      eyeY: this.bones['Bip01 LEye'] ? this.bonePos('Bip01 LEye', invRoot).y : undefined,
+      moveHips: (dy) => { const p = this.bones['Bip01 Pelvis']; if (!p) return; const w = p.getWorldPosition(new THREE.Vector3()); w.y += dy; p.position.copy(p.parent.worldToLocal(w)); p.updateMatrixWorld(true); },
+    };
+    this.solver = new PoseSolver(rig, measureBody(rig));
     this.morph = (name, v) => { for (const m of this.morphMeshes) { const i = m.morphTargetDictionary[name]; if (i !== undefined) m.morphTargetInfluences[i] = v; } };
     this.s = this.driver.s;
   }
@@ -115,6 +160,7 @@ export class RealCharacter {
   get gaze() { return this.driver.gaze; } set gaze(v) { this.driver.gaze = v; }
   get smile() { return this.driver.smile; } set smile(v) { this.driver.smile = v; }
   get walking() { return this.driver.walking; } set walking(v) { this.driver.walking = v; }
+  get seatH() { return this.driver.seatH; } set seatH(v) { this.driver.seatH = v; }
   get j() { return this.driver.j; }
 
   update(t, dt, camPos) {
@@ -144,6 +190,7 @@ export class RealCharacter {
     }
     this.limbs(rootQ, setWorld, true);
     this.limbs(rootQ, setWorld, false);
+    this.solver.solve(this.driver.pose, this.driver.k ?? 1, { seatH: this.driver.seatH, walking: this.driver.walking });
     // face: blink, smile and gaze through the ARKit shapes
     const blink = (t % 4.3) < 0.12 ? 1 : 0;
     this.morph('AK_09_EyeBlinkLeft', blink); this.morph('AK_10_EyeBlinkRight', blink);
@@ -168,16 +215,14 @@ export class RealCharacter {
     this.morph('AK_17_EyeLookUpLeft', Math.max(0, ly)); this.morph('AK_18_EyeLookUpRight', Math.max(0, ly));
     this.morph('AK_11_EyeLookDownLeft', Math.max(0, -ly)); this.morph('AK_12_EyeLookDownRight', Math.max(0, -ly));
   }
+  // want = driverWorld × driverRest⁻¹ × alignedAvatarRest: same direction as the driver's limb, and the same twist
   limbs(rootQ, setWorld, armsOnly) {
-    for (const [bn, from, to] of LIMBS) {
+    for (const [bn, from] of LIMBS) {
       const arm = bn.includes('Arm') || bn.includes('Forearm');
       if (armsOnly !== arm) continue;
-      const b = this.bones[bn]; if (!b || !this.rest.dir[bn]) continue;
-      const a = this.driver.j[from].getWorldPosition(_v), c = this.driver.j[to].getWorldPosition(_v2);
-      const dirW = c.sub(a).normalize();
-      const restDirW = this.rest.dir[bn].clone().applyQuaternion(rootQ);
-      const want = new THREE.Quaternion().setFromUnitVectors(restDirW, dirW).multiply(_q.copy(rootQ).multiply(this.rest.q[bn]));
-      setWorld(b, want);
+      const b = this.bones[bn]; if (!b || !this.limbQ0[bn]) continue;
+      this.driver.j[from].getWorldQuaternion(_q);
+      setWorld(b, _q.multiply(_q2.copy(this.driverLimbQ[from]).invert()).multiply(this.limbQ0[bn]).clone());
     }
   }
 

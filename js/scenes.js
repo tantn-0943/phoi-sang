@@ -100,7 +100,7 @@ function makeTerrain({ size, seg, height, color, detail, roughness = 0.95, offse
   }
   const m = new THREE.Mesh(geo, mat);
   m.receiveShadow = true;
-  m.userData.terrain = true;
+  m.userData.terrain = true; m.userData.ground = true;
   return m;
 }
 
@@ -173,6 +173,7 @@ function makeWater({ w, h, seg = 1, res = 1024, ...u }) {
   const U = water.material.uniforms;
   for (const [k, v] of Object.entries(u)) if (U[k]) U[k].value = v;
   water.userData.update = (t) => { U.uTime.value = t; };
+  water.userData.ground = true;
   return water;
 }
 
@@ -470,6 +471,7 @@ function buildPark() {
     modelSpot: { pos: v3(pathX(0), height(pathX(0), 0), 0), yaw: 0 },
     seat: { pos: v3(pathX(-1) - 2.0, height(-2.5, -1), -1), yaw: Math.PI / 2, h: 0.46 },
     walk, raycast: [terrain, ...props], horizon: null, poi: [], motion: true,
+    lines: [{ name: 'Lối đi', pts: Array.from({ length: 45 }, (_, i) => { const z = 18 - i * 2; const x = pathX(z); return [x, height(x, z) + 0.02, z]; }) }],
     // realistic trees, bushes, flowers and grass replace the placeholders once generated
     enhance: async () => {
       const near = trees.filter(t => Math.hypot(t.p.x, t.p.z) < 150).map(t => ({ p: t.p, h: (t.h || 7) * 1.25 }));
@@ -544,7 +546,8 @@ function buildBeach() {
     walkable: (x, z) => height(x, z) > 0.05 || (x > -15.2 && x < -12.8 && z < -3 && z > -73),
     spawn: { pos: v3(2, 0, 9), yaw: 0.05, pitch: 0.01 },
     modelSpot: { pos: v3(0, height(0, 0.5), 0.5), yaw: 0 },
-    raycast: [terrain, water, deck, beachRocks], horizon: { y: 0, far: true }, poi: [{ name: 'mặt trời', dir: sunDir }], motion: true,
+    raycast: [terrain, water, deck, beachRocks], horizon: { y: 0, far: true },
+    lines: [{ name: 'Cầu cảng', pts: Array.from({ length: 36 }, (_, i) => [-14, 1.4, -3 - i * 2]) }], poi: [{ name: 'mặt trời', dir: sunDir }], motion: true,
   };
 }
 
@@ -662,6 +665,7 @@ function buildLake() {
     spawn: { pos: v3(0, 0, 16), yaw: 0.12, pitch: 0.04 },
     modelSpot: { pos: v3(7, 0.62, -33), yaw: 0 },
     raycast: [terrain, water, deck, pineMesh, lakeRocks], horizon: { y: 0, far: false }, motion: true,
+    lines: [{ name: 'Cầu gỗ', pts: Array.from({ length: 23 }, (_, i) => [7, 0.62, 6 - i * 2]) }],
     enhance: async ({ renderer }) => {
       // near the photographer the pines are full trees; farther ones are cards rendered from the same trees
       const near = pines.filter(p => Math.hypot(p.p.x, p.p.z - 10) < 170).map(p => ({ p: p.p, h: p.h * 3.6 }));
@@ -695,11 +699,11 @@ function buildNight() {
   scene.fog = new THREE.FogExp2(lin(0.035, 0.025, 0.025), 0.011);
   const asphalt = new THREE.MeshStandardMaterial({ color: 0x1b1c1e, roughness: 0.22, metalness: 0.0, map: detailTexture(31, { scale: 40, contrast: 0.5, speck: 0.4 }) });
   asphalt.map.repeat.set(4, 60);
-  const road = new THREE.Mesh(new THREE.PlaneGeometry(9, 320), asphalt); road.rotation.x = -Math.PI / 2; road.position.set(0, 0, -100); road.receiveShadow = true; scene.add(road);
+  const road = new THREE.Mesh(new THREE.PlaneGeometry(9, 320), asphalt); road.rotation.x = -Math.PI / 2; road.position.set(0, 0, -100); road.receiveShadow = true; road.userData.ground = true; scene.add(road);
   const paveMat = new THREE.MeshStandardMaterial({ color: 0x5d5650, roughness: 0.6, map: detailTexture(33, { scale: 60, contrast: 0.35 }) });
   paveMat.map.repeat.set(2, 60);
   const walks = [];
-  for (const s of [-1, 1]) { const w = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.15, 320), paveMat); w.position.set(s * 6.1, 0.075, -100); w.receiveShadow = true; scene.add(w); walks.push(w); }
+  for (const s of [-1, 1]) { const w = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.15, 320), paveMat); w.position.set(s * 6.1, 0.075, -100); w.receiveShadow = true; w.userData.ground = true; scene.add(w); walks.push(w); }
   // lane markings
   const dash = new THREE.MeshStandardMaterial({ color: 0xbbb8a8, roughness: 0.5 });
   for (let z = 50; z > -250; z -= 6) { const d = new THREE.Mesh(new THREE.PlaneGeometry(0.12, 2.4), dash); d.rotation.x = -Math.PI / 2; d.position.set(0, 0.005, z); scene.add(d); }
@@ -809,6 +813,11 @@ function buildNight() {
     spawn: { pos: v3(-4.5, 0, 4.5), yaw: 0.02, pitch: 0.03 },
     modelSpot: { pos: v3(-3.9, 0, -1.5), yaw: 0 },
     raycast: [road, ...walks, ...buildings, lanterns], horizon: null, poi: [], motion: true,
+    lines: [
+      { name: 'Mép vỉa hè', pts: Array.from({ length: 48 }, (_, i) => [-4.5, 0.15, 40 - i * 4]) },
+      { name: 'Mép vỉa hè', pts: Array.from({ length: 48 }, (_, i) => [4.5, 0.15, 40 - i * 4]) },
+      { name: 'Hàng đèn lồng', pts: Array.from({ length: 48 }, (_, i) => [0, 5, 30 - i * 4]) },
+    ],
     vehicles: (t) => vehicles.map(v => { const u = ((v.phase + t * v.speed) % loop + loop) % loop; return { x: v.lane, z: v.dir < 0 ? 50 - u : -230 + u, dir: v.dir }; }),
     extraUpdate: vehUpdate,
   };
@@ -818,7 +827,8 @@ function buildNight() {
 let rectInit = false;
 export const STUDIO_LIGHTS = {
   rembrandt: { name: 'Rembrandt', key: [-1.6, 2.3, 1.2], keyI: 9, fill: [1.8, 1.4, 2.0], fillI: 1.6, rim: 0.9, bg: 0.9 },
-  butterfly: { name: 'Butterfly', key: [0, 2.6, 1.7], keyI: 9, fill: [0, 0.7, 1.6], fillI: 2.2, rim: 0.6, bg: 1.1 },
+  // butterfly: the key hangs high above the camera axis and tilts down onto the face, out of the frame
+  butterfly: { name: 'Butterfly', key: [0, 2.8, 1.25], keyI: 10, fill: [0, 0.55, 1.1], fillI: 2.2, rim: 0.6, bg: 1.1 },
   split: { name: 'Split', key: [-2.0, 1.6, 0.05], keyI: 8, fill: [2, 1.4, 1.5], fillI: 0.35, rim: 0.4, bg: 0.6 },
   rim: { name: 'Viền sáng', key: [-1.2, 1.9, 2.2], keyI: 3, fill: [1.4, 1.4, 2.2], fillI: 1.2, rim: 3.2, bg: 0.4 },
   lowkey: { name: 'Low-key', key: [-1.5, 2.1, 1.1], keyI: 9, fill: [1.8, 1.4, 2.0], fillI: 0.15, rim: 1.4, bg: 0.0 },
@@ -829,12 +839,12 @@ function buildStudio() {
   scene.background = new THREE.Color(0x000000);
   const paper = new THREE.MeshStandardMaterial({ color: 0x7a7874, roughness: 0.95, side: THREE.DoubleSide });
   // seamless paper: floor (z -1.5..4.5), a 1.5m cove, then the back wall at z = -3
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(9, 6), paper); floor.rotation.x = -Math.PI / 2; floor.position.set(0, 0, 1.5); floor.receiveShadow = true; scene.add(floor);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(9, 6), paper); floor.rotation.x = -Math.PI / 2; floor.position.set(0, 0, 1.5); floor.receiveShadow = true; floor.userData.ground = true; scene.add(floor);
   const cove = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 9, 24, 1, true, Math.PI, Math.PI / 2), paper);
   cove.rotation.z = Math.PI / 2; cove.position.set(0, 1.5, -1.5); scene.add(cove);
   const back = new THREE.Mesh(new THREE.PlaneGeometry(9, 6), paper); back.position.set(0, 4.5, -3); scene.add(back);
   const dark = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 1 });
-  const room = new THREE.Mesh(new THREE.BoxGeometry(14, 8, 14), dark); room.material.side = THREE.BackSide; room.position.set(0, 4, 0); scene.add(room);
+  const room = new THREE.Mesh(new THREE.BoxGeometry(14, 8, 14), dark); room.material.side = THREE.BackSide; room.position.set(0, 3.98, 0); scene.add(room); // bottom sits just below the paper floor (no z-fighting)
   const stool = new THREE.Group();
   const sm = new THREE.MeshStandardMaterial({ color: 0x2a2a2a, roughness: 0.5, metalness: 0.4 });
   const seat = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.05, 20), sm); seat.position.y = 0.62; stool.add(seat);

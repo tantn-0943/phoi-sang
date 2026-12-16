@@ -1,6 +1,7 @@
 // Parametric 3D model (người mẫu): skeleton of joints, tapered limbs, face, hair and clothing.
 import * as THREE from 'three';
 import { clamp, lerp } from './util.js';
+import { measureBody, PoseSolver } from './posesolve.js';
 
 export const JOINTS = ['hips', 'spine', 'chest', 'neck', 'head', 'shoulderL', 'upperArmL', 'foreArmL', 'handL', 'shoulderR', 'upperArmR', 'foreArmR', 'handR', 'thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR'];
 
@@ -250,7 +251,7 @@ export class Character {
     const top = fabric(P.top.color, 0.82);
     const bottomColor = P.top.type === 'aodai' ? (P.bottom.color || '#f2f0ea') : P.bottom.color;
     const bot = fabric(bottomColor, 0.86);
-    const hair = new THREE.MeshStandardMaterial({ color: P.hair.color, roughness: 0.55, side: THREE.DoubleSide, envMapIntensity: 0.4 });
+    const hair = new THREE.MeshStandardMaterial({ color: P.hair.color, roughness: 0.55, side: THREE.DoubleSide, envMapIntensity: 0.4 }); hair.name = 'hair';
     const shoe = new THREE.MeshStandardMaterial({ color: P.shoes, roughness: 0.6 });
     const eyeW = new THREE.MeshStandardMaterial({ color: 0xe6dfd5, roughness: 0.35 });
     const iris = new THREE.MeshStandardMaterial({ color: P.eyes, roughness: 0.2 });
@@ -325,16 +326,27 @@ export class Character {
       const len = P.top.type === 'dress' ? 0.5 * s : 0.4 * s;
       const sk = M(new THREE.CylinderGeometry(0.15 * s * b, 0.25 * s * b, len, 28, 1, true), mat, hips, 0, -len / 2 - 0.02 * s, 0);
       sk.scale.z = 0.8; sk.material = mat.clone(); sk.material.side = THREE.DoubleSide; this.mats.push(sk.material);
+      sk.userData.acc = true; // loose garment: hands may rest on it
     }
     if (P.top.type === 'aodai') {
       const panelMat = top.clone(); panelMat.side = THREE.DoubleSide; this.mats.push(panelMat);
       for (const z of [1, -1]) {
         const g = new THREE.CylinderGeometry(0.15 * s, 0.24 * s, 0.82 * s, 18, 1, true, z > 0 ? -0.9 : Math.PI - 0.9, 1.8);
-        const pnl = M(g, panelMat, hips, 0, -0.43 * s, 0); pnl.scale.z = 0.75;
+        const pnl = M(g, panelMat, hips, 0, -0.43 * s, 0); pnl.scale.z = 0.75; pnl.userData.acc = true;
       }
     }
     this.restQ = {}; for (const n of JOINTS) this.restQ[n] = this.j[n].quaternion.clone();
     this.root.traverse(o => { if (o.isMesh) o.userData.model = true; });
+    // measure this body for the contact solver (floor, seat, hand contacts, arm clearance)
+    const rev = new Map(Object.entries(this.j).map(([k, v]) => [v, k]));
+    const partOf = new Map();
+    // hair counts as an accessory: it neither carries weight nor blocks a hand
+    this.headCenter.traverse(o => { if (o.isMesh && (o.material?.name === 'hair' || o.material?.alphaTest > 0)) o.userData.acc = true; });
+    this.root.traverse(o => { if (!o.isMesh) return; for (let p = o.parent; p; p = p.parent) if (rev.has(p)) { partOf.set(o, { part: rev.get(p), acc: !!o.userData.acc }); break; } });
+    this.root.updateMatrixWorld(true);
+    const rig = { root: this.root, bones: this.j, palm: new THREE.Vector3(0, 0, 1), meshes: [...partOf.keys()], label: (m) => partOf.get(m), moveHips: (dy) => { this.j.hips.position.y += dy; this.j.hips.updateMatrixWorld(true); } };
+    this.body = measureBody(rig);
+    this.solver = new PoseSolver(rig, this.body);
   }
 
   buildHead(head, s, { skin, hair, eyeW, iris, lip, fem }) {
@@ -445,6 +457,8 @@ export class Character {
       j.head.quaternion.multiply(tmpQ.setFromEuler(tmpE.set(-pitch * 0.55 * w, yaw * 0.55 * w, 0, 'YXZ')));
       this.root.updateMatrixWorld(true);
     }
+    this.k = k;
+    if (this.solver && this.solve !== false) this.solver.solve(this.pose, k, { seatH: this.seatH, walking: this.walking });
     // eyes
     for (const e of this.eyes) {
       if (this.gaze === 'camera' && camPos) {

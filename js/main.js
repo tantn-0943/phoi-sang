@@ -10,6 +10,7 @@ import { computeSpots, buildMarkers, drawSpotMap, HEIGHT_NAMES } from './spots.j
 import { create800D, AF_POINTS } from './body800d.js';
 import { REAL_MODELS, createRealCharacter, preloadReal, PROXY_LAYER } from './realmodel.js';
 import { coachTips } from './tips.js';
+import { ANIME_MODELS, createVRMCharacter, preloadVRM, parseVRM, vrmMetaText, saveImportedVRM, listImportedVRM } from './vrmmodel.js';
 import { imageStats, judge } from './scoring.js';
 import { extractFeatures, Learner, thumbOf } from './ai.js';
 import { initStore, getSave, save, onSaveChange } from './store.js';
@@ -90,7 +91,7 @@ function modal(title, content, { wide = true, onClose } = {}) {
   return { close, box };
 }
 const allPoses = () => [...PRESET_POSES, ...getSave().poses.map(p => ({ ...p, custom: true }))];
-const allModels = () => [...REAL_MODELS, ...PRESET_MODELS, ...getSave().characters.map(c => ({ ...c, custom: true }))];
+const allModels = () => [...ANIME_MODELS, ...(G.importedVRM || []), ...REAL_MODELS, ...PRESET_MODELS, ...getSave().characters.map(c => ({ ...c, custom: true }))];
 
 // ------------------------------------------------------------------ scene management
 function setScene(id) {
@@ -106,10 +107,10 @@ function setScene(id) {
 let modelReq = 0;
 function setModel(params) {
   const req = ++modelReq;
-  if (params.real) {
+  if (params.real || params.anime) {
     // show a stand-in until the avatar file has loaded, then swap it in place
     if (!G.model) swapModel(new Character(PRESET_MODELS[0]));
-    createRealCharacter(params).then(m => { if (req === modelReq) { swapModel(m); refreshModelDrawer(); } else m.dispose(); })
+    (params.anime ? createVRMCharacter(params) : createRealCharacter(params)).then(m => { if (req === modelReq) { swapModel(m); refreshModelDrawer(); } else m.dispose(); })
       .catch(e => { if (req === modelReq) toast('Không nạp được mẫu tả thực (' + (e.message || e) + '). Đang dùng mẫu dựng tham số.'); });
     return;
   }
@@ -132,6 +133,7 @@ function applyPose(id, instant = false) {
   G.model.lookAtCam = p.lookCamera !== false;
   G.model.gaze = p.gaze || 'camera';
   G.modelState.seated = !!p.seat;
+  G.model.seatH = p.seat && G.scene?.seat ? G.scene.seat.h : null;
   if (p.seat) {
     const seat = G.scene?.seat;
     if (seat) {
@@ -220,7 +222,7 @@ function startLevel(id) {
   G.attempt = { hints: 0, opened: [], shots: [] };
   clearMarkers();
   setScene(L.scene);
-  const mp = (L.model && allModels().find(m => m.id === L.model)) || REAL_MODELS[0];
+  const mp = (L.model && allModels().find(m => m.id === L.model)) || ANIME_MODELS[0];
   G.modelState.poseId = L.pose || 'stand';
   G.modelState.walking = !!L.walking;
   G.modelState.visible = !!L.model;
@@ -307,7 +309,7 @@ function startHero() {
   if (G.sceneId !== 'park' || !G.model) {
     setScene('park');
     G.modelState.spot.copy(G.scene.modelSpot.pos); G.modelState.poseId = 'contrapposto'; G.modelState.walking = false; G.modelState.visible = true; G.modelState.faceCam = true;
-    setModel(REAL_MODELS[0]); G.model.root.visible = true; G.model.walking = false;
+    setModel(ANIME_MODELS[0]); G.model.root.visible = true; G.model.walking = false;
     calibrate();
   }
   mountCanvas($('hero-stage'));
@@ -402,6 +404,16 @@ function raycastAt(nx, ny, excludeModel = false) {
   if (G.model && G.model.root.visible && !excludeModel) objs.push(G.model.root);
   const hit = raycaster.intersectObjects(objs, true).find(h => h.object.visible !== false && h.object.material?.visible !== false && !h.object.material?.transparent);
   return hit ? hit.distance : 2000;
+}
+function raycastHit(nx, ny, excludeModel = false) {
+  raycaster.setFromCamera(new THREE.Vector2(nx * 2 - 1, -(ny * 2 - 1)), cam);
+  const objs = [...G.scene.raycast];
+  if (G.model && G.model.root.visible && !excludeModel) objs.push(G.model.root);
+  const hit = raycaster.intersectObjects(objs, true).find(h => h.object.visible !== false && h.object.material?.visible !== false && !h.object.material?.transparent);
+  if (!hit) return { d: 2000, ground: false, sky: true };
+  let o = hit.object, ground = false, model = false;
+  while (o) { if (o.userData.ground || o.userData.terrain) ground = true; if (o.userData.model || o.name === 'model') model = true; o = o.parent; }
+  return { d: hit.distance, ground, model, sky: false };
 }
 function eyeDistance(kp) {
   const dl = cam.position.distanceTo(kp.eyeL), dr = cam.position.distanceTo(kp.eyeR);
@@ -911,6 +923,11 @@ async function capture() {
   G.busy = false;
   showResult(entry);
 }
+function segDist(p, a, b) {
+  const vx = b.x - a.x, vy = b.y - a.y, wx = p.x - a.x, wy = p.y - a.y;
+  const t = clamp((wx * vx + wy * vy) / Math.max(vx * vx + vy * vy, 1e-9), 0, 1);
+  return Math.hypot(a.x + vx * t - p.x, a.y + vy * t - p.y);
+}
 function exifLine(s, o, ex, tExp) {
   if (s.dev === 'canon') return `Canon EOS 800D · ${o.lens.name} · ${Math.round(o.f)}mm (≈${Math.round(o.eq)}mm) · ${fmtN(ex.N)} · ${fmtShutter(ex.t)} · ISO ${ex.iso}${s.nd ? ' · ND ' + s.nd + ' stop' : ''}${G.player.tripod ? ' · chân máy' : ''}`;
   return `iPhone 15 Pro · ${o.lens.name} · ≈${Math.round(o.eq)}mm · ${MODE_NAMES[s.mode]}${s.mode === 'portrait' ? ' ƒ' + s.depthN : ' ƒ' + o.nMin} · ${fmtShutter(tExp)} · ISO ${ex.iso}${s.liveLong ? ' · Phơi sáng dài' : ''}`;
@@ -993,8 +1010,27 @@ function analyse(shot, { s, o, ex, K, tExp, omega, shakePx, t0, P }) {
         if (d > dHead + 0.3 && d < dHead + 4) merger = true;
       }
     }
+    // boxes in frame coordinates for the background analysis
+    const vis = ['headTop', 'shoulderL', 'shoulderR', 'elbowL', 'elbowR', 'wristL', 'wristR', 'hipL', 'hipR', 'kneeL', 'kneeR', 'ankleL', 'ankleR', 'toeL', 'toeR'].map(pr).filter(q => !q.behind);
+    const bodyBox = vis.length ? { x0: clamp(Math.min(...vis.map(q => q.x)) - 0.02, 0, 1), x1: clamp(Math.max(...vis.map(q => q.x)) + 0.02, 0, 1), y0: clamp(top.y - 0.01, 0, 1), y1: clamp(Math.max(...vis.map(q => q.y)) + 0.01, 0, 1) } : null;
+    const hw = headH * 0.42 / o.aspect;
+    const headBox = face.inFrame || top.inFrame ? { x0: face.x - hw, x1: face.x + hw, y0: top.y, y1: chin.y } : null;
+    const neckY = pr('neck').y;
+    // silhouette mask from rays against the model alone (its proxy body), for edge-contrast measurements
+    let mask = null;
+    if (bodyBox) {
+      const bx = { x0: Math.max(0, bodyBox.x0 - 0.04), x1: Math.min(1, bodyBox.x1 + 0.04), y0: Math.max(0, bodyBox.y0 - 0.03), y1: Math.min(1, bodyBox.y1 + 0.02) };
+      const nx = 36, ny = 48, bits = new Uint8Array(nx * ny);
+      const v2 = new THREE.Vector2();
+      for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+        const u = bx.x0 + (i + 0.5) / nx * (bx.x1 - bx.x0), v = bx.y0 + (j + 0.5) / ny * (bx.y1 - bx.y0);
+        raycaster.setFromCamera(v2.set(u * 2 - 1, -(v * 2 - 1)), cam);
+        bits[j * nx + i] = raycaster.intersectObject(M.root, true).length ? 1 : 0;
+      }
+      mask = { box: bx, nx, ny, bits };
+    }
     A.subject = {
-      lowAngleHeadshot, merger,
+      lowAngleHeadshot, merger, bodyBox, headBox, neckY, mask,
       inFrame, faceVisible, faceLum, bodyLum, fullBody, headH, headTop: top.y, bodyH: clamp(lowest, 0, 1) - clamp(top.y, 0, 1),
       cocEye: Math.min(coc(dL), coc(dR)), eyesBlur: [total(coc(dL), motionPx), total(coc(dR), motionPx)],
       eyeBlur: total(Math.min(coc(dL), coc(dR)), motionPx), motionPx, jointCuts: [...cuts],
@@ -1002,20 +1038,55 @@ function analyse(shot, { s, o, ex, K, tExp, omega, shakePx, t0, P }) {
       bgBlur: bg.length ? bg[Math.floor(bg.length / 2)] : 0, backlitCos,
     };
   }
-  // landscape depth: worst blur over a grid of rays
-  let worst = 0;
-  for (let y = 0; y < 4; y++) for (let x = 0; x < 6; x++) {
-    const d = raycastAt((x + 0.5) / 6, (y + 0.5) / 4, false);
-    worst = Math.max(worst, coc(Math.min(d, 1e4)));
+  // landscape depth: worst blur over a grid of rays; the same rays count the depth layers
+  let worst = 0; const layers = [0, 0, 0]; let fgInterest = 0; const skyGrid = new Array(48).fill(false);
+  for (let y = 0; y < 6; y++) for (let x = 0; x < 8; x++) {
+    const h = raycastHit((x + 0.5) / 8, (y + 0.5) / 6, false);
+    skyGrid[y * 8 + x] = h.sky || h.d > 80; // distant haze counts as sky for the distraction checks
+    const d = Math.min(h.d, 1e4);
+    if (y % 2 === 0 || x % 2 === 0) worst = Math.max(worst, coc(d));
+    layers[d < 4 ? 0 : d < 40 ? 1 : 2]++;
+    if (y >= 4 && !h.ground && !h.sky && d < 15) fgInterest++;
   }
   A.deepBlur = Math.sqrt(worst * worst + diffPx * diffPx);
+  // objects near the camera at each frame edge: soft ones frame the picture, sharp ones intrude
+  const subjD = A.subject?.inFrame ? Math.min(cam.position.distanceTo(M.keypoints().eyeL), 60) : 8;
+  const near = Math.max(0.3, subjD * 0.55);
+  const edgeHits = {};
+  for (const [side, pts] of [['left', (i) => [0.02, 0.1 + i * 0.1]], ['right', (i) => [0.98, 0.1 + i * 0.1]], ['top', (i) => [0.1 + i * 0.1, 0.02]], ['bottom', (i) => [0.1 + i * 0.1, 0.98]]]) {
+    const e = { soft: 0, sharp: 0 };
+    for (let i = 0; i < 9; i++) {
+      const [x, y] = pts(i); const h = raycastHit(x, y, true);
+      if (h.sky || h.ground || h.d > near) continue;
+      if (coc(h.d) > 7) e.soft++; else e.sharp++;
+    }
+    edgeHits[side] = e;
+  }
+  // leading lines: a scene line that crosses a good part of the frame and points at the subject or POI
+  let leading = null;
+  const target = A.subject?.inFrame ? (A.subject.anchor || { x: 0.5, y: 0.5 }) : (A.poi || []).find(q => q.inFrame) || null;
+  for (const ln of S.lines || []) {
+    const pts = ln.pts.map(q => project(new THREE.Vector3(...q))).filter(q => !q.behind);
+    const inF = pts.filter(q => q.x > -0.05 && q.x < 1.05 && q.y > -0.05 && q.y < 1.05);
+    if (inF.length < 3) continue;
+    let len = 0; for (let i = 1; i < inF.length; i++) len += Math.hypot(inF[i].x - inF[i - 1].x, (inF[i].y - inF[i - 1].y) / o.aspect);
+    if (len < 0.3) continue;
+    let ok = !target && len > 0.45;
+    if (target) {
+      let dmin = 9; for (let i = 1; i < inF.length; i++) dmin = Math.min(dmin, segDist(target, inF[i - 1], inF[i]));
+      const far = inF[inF.length - 1];
+      ok = dmin < 0.1 || Math.hypot(far.x - target.x, far.y - target.y) < 0.16;
+    }
+    if (ok) { leading = ln.name; break; }
+  }
+  A.bg = { edgeHits, layers: layers.filter(n => n >= 3).length, foregroundInterest: fgInterest >= 3, leading, skyGrid };
   // horizon
   if (S.horizon) {
     const fwd = new THREE.Vector3(-Math.sin(G.player.yaw), 0, -Math.cos(G.player.yaw));
     const far = cam.position.clone().addScaledVector(fwd, S.horizon.far ? 3000 : 280); far.y = S.horizon.y;
     const p = project(far); A.horizonY = p.behind ? null : p.y;
   }
-  if (S.sunDir) { const sp = project(cam.position.clone().addScaledVector(S.sunDir, 1500)); A.sun = { x: sp.x, y: sp.y, inFrame: sp.inFrame }; }
+  if (S.sunDir) { const sp = project(cam.position.clone().addScaledVector(S.sunDir, 1500)); A.sun = { x: sp.x, y: sp.y, inFrame: sp.inFrame, near: !sp.behind && Math.hypot(sp.x - 0.5, sp.y - 0.5) < 1.1 }; }
   A.poi = (S.poi || []).map(q => { const pos = q.pos || cam.position.clone().addScaledVector(q.dir, 1500); const p = project(pos); return { name: q.name, x: p.x, y: p.y, inFrame: p.inFrame }; });
   if (S.vehicles) {
     const a = S.vehicles(t0), b = S.vehicles(t0 + tExp);
@@ -1195,7 +1266,7 @@ function showObjectives() {
   const c = el('div', { style: { display: 'flex', flexDirection: 'column', gap: '12px' } },
     el('p', { style: { margin: 0 }, text: L.brief }),
     L.objectives.length ? el('ul', { class: 'objectives' }, ...L.objectives.map(o => el('li', { text: o.text }))) : el('p', { class: 'muted', text: 'Không có nhiệm vụ cụ thể.' }),
-    el('p', { class: 'note', text: L.objectives.length ? 'Thang điểm: Nhiệm vụ 40 · Bố cục 20 · Phơi sáng 15 · Độ nét 15 · Ánh sáng & màu 10. Có bộ học AI thì Gu AI chiếm 15%.' : 'Thang điểm: Bố cục 32 · Phơi sáng 25 · Độ nét 25 · Ánh sáng & màu 18. Có bộ học AI thì Gu AI chiếm 15%.' }),
+    el('p', { class: 'note', text: L.objectives.length ? 'Thang điểm: Nhiệm vụ 32 · Bố cục 17 · Hậu cảnh 14 · Phơi sáng 14 · Độ nét 14 · Ánh sáng & màu 9. Có bộ học AI thì Gu AI chiếm 15%.' : 'Thang điểm: Bố cục 26 · Phơi sáng 21 · Độ nét 21 · Hậu cảnh 18 · Ánh sáng & màu 14. Có bộ học AI thì Gu AI chiếm 15%.' }),
     el('button', { class: 'btn primary', onclick: () => m.close(), text: 'Bắt đầu chụp' }));
   const m = modal(L.free ? 'Chụp tự do' : L.title, c, { wide: false });
 }
@@ -1234,7 +1305,7 @@ function refreshModelDrawer() {
   if (!drawer) return;
   const ms = G.modelState;
   const sw = (m) => el('span', { class: 'sw' }, ...(m.swatch || [m.skin, m.hair.color, m.top.color, m.bottom.color]).map(c => el('i', { style: { background: c } })));
-  const models = el('div', { class: 'list' }, ...allModels().map(m => el('button', { class: 'item', 'aria-pressed': String(G.model?.params.name === m.name), onclick: () => { setModel(m); G.model.root.visible = ms.visible; refreshModelDrawer(); } }, sw(m), el('span', { class: 'grow' }, el('b', { text: m.name }), el('small', { text: m.real ? `${m.height.toFixed(2)} m · ${m.desc}` : `${m.height.toFixed(2)} m · dựng tham số · ${topName(m.top.type)}${m.custom ? ' · tạo từ ảnh' : ''}` })))));
+  const models = el('div', { class: 'list' }, ...allModels().map(m => el('button', { class: 'item', 'aria-pressed': String(G.model?.params.name === m.name), onclick: () => { setModel(m); G.model.root.visible = ms.visible; refreshModelDrawer(); } }, sw(m), el('span', { class: 'grow' }, el('b', { text: m.name }), el('small', { text: m.real || m.anime ? `${m.desc}` : `${m.height.toFixed(2)} m · dựng tham số · ${topName(m.top.type)}${m.custom ? ' · tạo từ ảnh' : ''}` })))));
   const poses = el('div', { class: 'list' }, ...allPoses().map(p => {
     const on = ms.poseId === p.id;
     return el('div', {},
@@ -1259,7 +1330,31 @@ function refreshModelDrawer() {
       el('div', { class: 'grp' }, el('span', { class: 'lbl', text: 'Hướng dẫn tạo dáng' }), el('ul', { class: 'objectives' }, ...POSE_SHORT_GUIDE.map(t => el('li', { text: t })))),
       el('div', { class: 'grp' }, el('span', { class: 'lbl', text: 'Tư thế' }), poses),
       el('div', { class: 'grp' }, el('span', { class: 'lbl', text: 'Người mẫu' }), models,
-        el('button', { class: 'btn small', onclick: () => { showScreen('lab'); openLab('avatar'); }, text: 'Tạo mẫu mới từ ảnh →' }))));
+        el('div', { class: 'row', style: { justifyContent: 'flex-start', gap: '6px', flexWrap: 'wrap' } },
+          el('button', { class: 'btn small', onclick: importVRM, text: 'Nhập mẫu anime (file .vrm)…' }),
+          el('button', { class: 'btn small', onclick: () => { showScreen('lab'); openLab('avatar'); }, text: 'Tạo mẫu từ ảnh →' })),
+        el('p', { class: 'note', text: 'Tạo nhân vật anime miễn phí bằng VRoid Studio (vroid.com), xuất file .vrm rồi nhập vào đây. Mẫu nhập được lưu trong trình duyệt này.' }))));
+}
+// Bring your own anime model: a .vrm exported from VRoid Studio (or any VRM 0.x/1.0 file)
+function importVRM() {
+  const inp = el('input', { type: 'file', accept: '.vrm,model/gltf-binary', hidden: true });
+  inp.onchange = async () => {
+    const f = inp.files[0]; if (!f) return;
+    toast('Đang đọc mẫu VRM…');
+    try {
+      const buffer = await f.arrayBuffer();
+      const vrm = await parseVRM(buffer);
+      const meta = vrmMetaText(vrm);
+      const def = { id: 'vrm-' + Date.now().toString(36), anime: true, name: (meta.name || f.name.replace(/\.vrm$/i, '')).slice(0, 24), gender: 'f', height: 1.6, desc: 'Anime · nhập từ ' + f.name, swatch: ['#f2d6c4', '#2c2222', '#e8e8ee', '#2a2e3d'], buffer, custom: true };
+      (G.importedVRM ||= []).push(def);
+      const kept = await saveImportedVRM({ id: def.id, name: def.name, buffer });
+      setModel(def);
+      toast(`Đã nhập "${def.name}"${meta.who ? ' của ' + meta.who : ''}.${kept ? '' : ' Trình duyệt không cho lưu lại, mẫu chỉ dùng trong phiên này.'}`, 4500);
+      refreshModelDrawer();
+    } catch (e) { toast('Không nhập được: ' + (e.message || e)); }
+    inp.remove();
+  };
+  document.body.append(inp); inp.click();
 }
 export function topName(t) { return { tshirt: 'áo thun', shirt: 'sơ mi', jacket: 'áo khoác', dress: 'đầm', aodai: 'áo dài', tank: 'áo ba lỗ' }[t] || t; }
 
@@ -1275,7 +1370,8 @@ $('sh-model').onclick = openModelDrawer;
 onSaveChange(() => { if (G.screen === 'menu') renderMenu(); });
 
 // warm the avatar cache so switching to a realistic model is instant
-setTimeout(() => REAL_MODELS.forEach(d => preloadReal(d).catch(() => {})), 1500);
+setTimeout(() => { ANIME_MODELS.forEach(d => preloadVRM(d).catch(() => {})); REAL_MODELS.forEach(d => preloadReal(d).catch(() => {})); }, 1500);
+listImportedVRM().then(list => { G.importedVRM = list; });
 initLab({ toast, getSave, save, onBack: () => showScreen('menu'), aiStatus: (t, on) => { const s = $('ai-status'); s.textContent = t; s.classList.toggle('on', !!on); } });
 
 function start(data) {
@@ -1285,3 +1381,5 @@ function start(data) {
 window.claude?.hot?.snapshot?.(() => ({ levelId: G.screen === 'shoot' ? G.level?.id : null }));
 if (window.claude?.hot?.ready) window.claude.hot.ready(start); else start(window.claude?.hot?.data ?? {});
 window.__G = G;
+// hooks for automated checks (pose audit, screenshots); harmless in normal play
+window.__phoiSangDebug = { applyPose: (id) => applyPose(id, true), setModel, allPoses, allModels, startLevel, modelTick: () => modelTick(G.time, 0) };

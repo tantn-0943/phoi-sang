@@ -82,7 +82,11 @@ export function coachTips(R, A, level, dev) {
   }
   if (sub?.jointCuts?.length) add('P8');
   if (sub?.lowAngleHeadshot) add('P6');
-  if (sub?.merger) add('C4');
+  const bf = A.bgFlags || {};
+  if (sub?.merger || bf.merger || bf.edges || bf.intrusion || bf.lineCut) add('C4');
+  if (bf.clutter) add('C2', 'P4');
+  if (bf.separation) add('P4', 'L9');
+  if (bf.competing) add('C2');
   if (A.sunGlare) add('L2');
   if (A.shakePx > 2) add('E5');
   if (A.diffPx > 1.4) add('La1');

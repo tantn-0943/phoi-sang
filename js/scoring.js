@@ -1,6 +1,7 @@
 // Photo judging: exposure, sharpness, composition, light & colour, level objectives, learned taste.
 import { clamp, smooth } from './util.js';
 import { STAR_AT } from './levels.js';
+import { judgeBackground } from './background.js';
 
 const lin01 = (v, good, bad) => (good < bad ? 1 - smooth(good, bad, v) : smooth(bad, good, v));
 
@@ -9,10 +10,11 @@ export function imageStats(canvas) {
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(canvas, 0, 0, W, H);
   const d = g.getImageData(0, 0, W, H).data;
-  const L = new Float32Array(W * H);
+  const L = new Float32Array(W * H), Rc = new Float32Array(W * H), Gc = new Float32Array(W * H), Bc = new Float32Array(W * H);
   let sum = 0, hi = 0, lo = 0, r = 0, b = 0;
   for (let i = 0; i < W * H; i++) {
     const R = d[i * 4] / 255, G = d[i * 4 + 1] / 255, B = d[i * 4 + 2] / 255;
+    Rc[i] = R; Gc[i] = G; Bc[i] = B;
     const l = 0.2126 * R + 0.7152 * G + 0.0722 * B; L[i] = l; sum += l;
     if (Math.min(R, G, B) > 0.985) hi++; if (l < 0.03) lo++;
     r += R; b += B;
@@ -23,7 +25,7 @@ export function imageStats(canvas) {
     let s = 0, n = 0; for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { s += L[y * W + x]; n++; }
     return n ? s / n : null;
   };
-  return { W, H, mean: sum / N, clipHi: hi / N, clipLo: lo / N, warm: (r - b) / N, region, canvas: c };
+  return { W, H, L, R: Rc, G: Gc, B: Bc, mean: sum / N, clipHi: hi / N, clipLo: lo / N, warm: (r - b) / N, region, canvas: c };
 }
 
 function addNote(arr, cond, text) { if (cond) arr.push(text); }
@@ -73,7 +75,7 @@ export function judge(level, A, opts = {}) {
       addNote(notes, sub.faceLum > fo.hi, 'Khuôn mặt mẫu bị cháy sáng.');
     }
     if (!notes.length) notes.push('Phơi sáng cân bằng.');
-    parts.push({ key: 'exposure', name: 'Phơi sáng', max: level.objectives.length ? 15 : 25, s: clamp(s, 0, 1), notes });
+    parts.push({ key: 'exposure', name: 'Phơi sáng', max: level.objectives.length ? 14 : 21, s: clamp(s, 0, 1), notes });
   }
 
   // ---- sharpness
@@ -95,7 +97,7 @@ export function judge(level, A, opts = {}) {
     if (A.diffPx > 1.4) { s *= 0.92; notes.push(`Khẩu ${A.apertureText} bắt đầu nhiễu xạ làm ảnh mềm đi.`); }
     if (A.digital > 1.25) { s *= lin01(A.digital, 1.25, 4); notes.push(`Zoom số ${A.digital.toFixed(1)}× làm mất chi tiết.`); }
     if (!notes.length) notes.push('Ảnh sắc nét ở vùng quan trọng.');
-    parts.push({ key: 'sharp', name: 'Độ nét', max: level.objectives.length ? 15 : 25, s: clamp(s, 0, 1), notes });
+    parts.push({ key: 'sharp', name: 'Độ nét', max: level.objectives.length ? 14 : 21, s: clamp(s, 0, 1), notes });
   }
 
   // ---- composition
@@ -111,7 +113,6 @@ export function judge(level, A, opts = {}) {
       else if (sub.headTop < 0.015 && sub.headH < 0.28) { crop *= 0.8; notes.push('Quá ít khoảng thở phía trên đầu.'); }
       if (sub.headTop > 0.32 && sub.bodyH < 0.7) { crop *= 0.8; notes.push('Khoảng trống phía trên đầu quá nhiều.'); }
       if (sub.jointCuts.length) { crop *= Math.pow(0.8, sub.jointCuts.length); notes.push('Khung cắt ngay khớp: ' + sub.jointCuts.join(', ') + '.'); }
-      if (sub.merger) { crop *= 0.82; notes.push('Có cột hoặc cây "mọc" ra sau đầu mẫu: bước sang ngang hoặc đổi góc.'); }
       if (sub.lowAngleHeadshot) { crop *= 0.85; notes.push('Chụp cận mặt từ dưới lên làm mặt bè, lộ lỗ mũi: nâng máy ngang hoặc hơi cao hơn mắt.'); }
       let size = 1;
       if (sub.bodyH < 0.22) { size = lin01(sub.bodyH, 0.22, 0.06); notes.push('Mẫu quá nhỏ trong khung: tiến lại gần hoặc zoom.'); }
@@ -134,7 +135,7 @@ export function judge(level, A, opts = {}) {
       s = 0.42 * level01 + 0.38 * hz + 0.2 * poi;
     }
     if (!notes.length) notes.push('Bố cục vững, chủ thể đặt đúng chỗ.');
-    parts.push({ key: 'comp', name: 'Bố cục', max: level.objectives.length ? 20 : 32, s: clamp(s, 0, 1), notes });
+    parts.push({ key: 'comp', name: 'Bố cục', max: level.objectives.length ? 17 : 26, s: clamp(s, 0, 1), notes });
   }
 
   // ---- light & colour
@@ -148,14 +149,22 @@ export function judge(level, A, opts = {}) {
     const nz = lin01(A.noise, 0.04, 0.13);
     if (A.noise > 0.05) notes.push(`Nhiễu hạt rõ ở ISO ${A.iso}.`);
     if (!notes.length) notes.push('Màu sắc tự nhiên, ít nhiễu.');
-    parts.push({ key: 'color', name: 'Ánh sáng & màu', max: level.objectives.length ? 10 : 18, s: clamp(0.6 * wb + 0.4 * nz, 0, 1), notes });
+    parts.push({ key: 'color', name: 'Ánh sáng & màu', max: level.objectives.length ? 9 : 14, s: clamp(0.6 * wb + 0.4 * nz, 0, 1), notes });
+  }
+
+  // ---- background & surroundings
+  {
+    const obj = new Set(level.objectives.map(o => o.id));
+    const B = judgeBackground(S, A, { silhouette: obj.has('silhouette'), backlit: obj.has('backlit'), landscape: landscape || !(sub && sub.inFrame) });
+    parts.push({ key: 'bg', name: landscape ? 'Bối cảnh' : 'Hậu cảnh', max: level.objectives.length ? 14 : 18, s: B.s, notes: B.notes, flags: B.flags, metrics: B.metrics });
+    A.bgFlags = B.flags;
   }
 
   // ---- objectives
   const checks = level.objectives.map(o => checkObjective(o, A));
   if (checks.length) {
     const pass = checks.reduce((a, c) => a + c.v, 0) / checks.length;
-    parts.push({ key: 'task', name: 'Nhiệm vụ', max: 40, s: pass, notes: [`Đạt ${checks.filter(c => c.ok).length}/${checks.length} yêu cầu.`] });
+    parts.push({ key: 'task', name: 'Nhiệm vụ', max: 32, s: pass, notes: [`Đạt ${checks.filter(c => c.ok).length}/${checks.length} yêu cầu.`] });
   }
   const maxSum = parts.reduce((a, p) => a + p.max, 0);
   let base = parts.reduce((a, p) => a + p.s * p.max, 0) / maxSum * 100;
