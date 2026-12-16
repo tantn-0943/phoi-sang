@@ -2,8 +2,10 @@
 // so a long exposure can re-sample the world inside the shutter interval.
 import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
+import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
 import { clamp, lerp, smooth, makeNoise2D, fbm, mulberry32, kelvinColor, detailTexture, canvasTexture } from './util.js';
+import { forest, grassField, flowerBeds, groundTex, impostorForest } from './nature.js';
 
 const GLSL_NOISE = /* glsl */`
 float hash2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -60,7 +62,7 @@ function makeSky(p) {
 }
 
 // ---------------------------------------------------------------- terrain
-function makeTerrain({ size, seg, height, color, detail, roughness = 0.95, offsetX = 0, offsetZ = 0 }) {
+function makeTerrain({ size, seg, height, color, detail, roughness = 0.95, offsetX = 0, offsetZ = 0, blend }) {
   const geo = new THREE.PlaneGeometry(size, size, seg, seg);
   geo.rotateX(-Math.PI / 2);
   const pos = geo.attributes.position;
@@ -77,8 +79,28 @@ function makeTerrain({ size, seg, height, color, detail, roughness = 0.95, offse
   }
   geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness, map: detail || null });
+  if (blend) {
+    // photo textures: grass where the mask is 0, earth/rock where it is 1 (the mask lives in a vertex attribute)
+    const mask = new Float32Array(pos.count);
+    for (let i = 0; i < pos.count; i++) mask[i] = blend.mask(pos.getX(i), pos.getZ(i), pos.getY(i), 1 - nor.getY(i));
+    geo.setAttribute('aBlend', new THREE.BufferAttribute(mask, 1));
+    mat.map = blend.a; mat.normalMap = blend.normal || null; mat.normalScale = new THREE.Vector2(0.8, 0.8);
+    mat.onBeforeCompile = (sh) => {
+      sh.uniforms.mapB = { value: blend.b };
+      sh.vertexShader = 'attribute float aBlend;\nvarying float vBlend;\n' + sh.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\nvBlend = aBlend;');
+      sh.fragmentShader = 'uniform sampler2D mapB;\nvarying float vBlend;\n' + sh.fragmentShader.replace('#include <map_fragment>', `
+        vec4 texA = texture2D(map, vMapUv);
+        vec4 texB = texture2D(mapB, vMapUv * 0.7);
+        texB.rgb = mix(texB.rgb, vec3(dot(texB.rgb, vec3(0.33))), ${(blend.desatB || 0).toFixed(2)});
+        // break the tiling with a second, larger-scale lookup
+        vec4 texA2 = texture2D(map, vMapUv * 0.13);
+        texA.rgb = mix(texA.rgb, texA2.rgb, 0.35);
+        diffuseColor *= mix(texA, texB, smoothstep(0.25, 0.75, vBlend));`);
+    };
+  }
   const m = new THREE.Mesh(geo, mat);
   m.receiveShadow = true;
+  m.userData.terrain = true; m.userData.ground = true;
   return m;
 }
 
@@ -151,6 +173,7 @@ function makeWater({ w, h, seg = 1, res = 1024, ...u }) {
   const U = water.material.uniforms;
   for (const [k, v] of Object.entries(u)) if (U[k]) U[k].value = v;
   water.userData.update = (t) => { U.uTime.value = t; };
+  water.userData.ground = true;
   return water;
 }
 
@@ -360,15 +383,16 @@ export function buildScene(id) {
   const fn = { park: buildPark, beach: buildBeach, lake: buildLake, night: buildNight, studio: buildStudio }[id];
   const S = fn();
   S.id = id; S.meta = SCENES.find(s => s.id === id);
-  const updaters = [];
-  S.scene.traverse(o => { if (o.userData.update) updaters.push(o); });
+  let updaters = [];
+  S.registerUpdates = () => { updaters = []; S.scene.traverse(o => { if (o.userData.update) updaters.push(o); }); };
+  S.registerUpdates();
   S.update = (t, cam) => { for (const o of updaters) o.userData.update(t, cam); S.extraUpdate?.(t, cam); };
-  S.dispose = () => S.scene.traverse(o => {
+  S.dispose = () => { S.envRT?.dispose(); S.scene.traverse(o => {
     o.geometry?.dispose();
     const ms = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
     for (const m of ms) { for (const k of ['map', 'emissiveMap', 'normalMap']) m[k]?.dispose?.(); m.dispose(); }
     o.dispose?.();
-  });
+  }); };
   return S;
 }
 
@@ -385,20 +409,18 @@ function buildPark() {
   const sky = makeSky({ zenith: lin(0.16, 0.3, 0.62).multiplyScalar(1.6), horizon: lin(1.15, 0.72, 0.42).multiplyScalar(1.5), ground: lin(0.25, 0.2, 0.14), sunDir, sunColor: lin(1, 0.62, 0.3), sunInt: 60, glow1: 1.2, glow2: 3, cloud: 0.32, cloudLit: lin(2.2, 1.3, 0.75), cloudShade: lin(0.55, 0.5, 0.62), haze: 0.35 });
   scene.add(sky);
   scene.fog = new THREE.FogExp2(lin(0.95, 0.72, 0.5).multiplyScalar(1.1), 0.0042);
+  const pathMask = (x, z) => smooth(1.4, 0.9, Math.abs(x - pathX(z))) * (Math.abs(z) < 70 ? 1 : 0);
   const terrain = makeTerrain({
-    size: 520, seg: 200, height, detail: detailTexture(3, { scale: 12, contrast: 0.45, speck: 0.3 }),
-    color: (x, z, h) => {
-      const d = Math.abs(x - pathX(z));
-      const g = 0.5 + fbm(noise, x * 0.05 + 9, z * 0.05, 3);
-      const grass = [0.06 * g + 0.02, 0.13 * g + 0.04, 0.03];
-      const path = [0.36, 0.3, 0.22];
-      const k = smooth(1.35, 0.95, d) * (Math.abs(z) < 70 ? 1 : 0);
-      return [lerp(grass[0], path[0], k), lerp(grass[1], path[1], k), lerp(grass[2], path[2], k)];
+    size: 520, seg: 200, height,
+    blend: { a: groundTex('grass.jpg', 160), b: groundTex('dirt_color.jpg', 160), normal: groundTex('dirt_normal.jpg', 160, false), mask: (x, z) => pathMask(x, z) },
+    color: (x, z) => {
+      const g = 0.78 + fbm(noise, x * 0.05 + 9, z * 0.05, 3) * 0.45;
+      const k = pathMask(x, z);
+      return [lerp(g * 0.95, 1.05, k), lerp(g, 0.98, k), lerp(g * 0.85, 0.9, k)];
     },
   });
-  terrain.material.map.repeat.set(90, 90);
   scene.add(terrain);
-  sunLights(scene, { dir: sunDir, K: 3400, I: 3.4, sky: lin(0.42, 0.52, 0.85), ground: lin(0.3, 0.24, 0.14), hemiI: 1.1, extent: 45 });
+  const lights = sunLights(scene, { dir: sunDir, K: 3400, I: 3.4, sky: lin(0.42, 0.52, 0.85), ground: lin(0.3, 0.24, 0.14), hemiI: 1.1, extent: 45 });
 
   const rnd = mulberry32(5);
   const trees = [];
@@ -409,7 +431,8 @@ function buildPark() {
     trees.push({ p: v3(x, height(x, z) - 0.1, z) });
   }
   for (let z = -60; z > -160; z -= 9) for (const s of [-1, 1]) { const x = pathX(z) + s * (5 + rnd() * 3); trees.push({ p: v3(x, height(x, z), z), h: 6 + rnd() * 3 }); }
-  scene.add(deciduousTrees(trees, 21));
+  const props = [];
+  const treeGroup = deciduousTrees(trees, 21); scene.add(treeGroup); props.push(...treeGroup.children);
 
   // flower beds for foreground / background bokeh
   const fl = [], fc = [];
@@ -421,20 +444,17 @@ function buildPark() {
     fl.push({ p: v3(x, height(x, z) + 0.18 + rnd() * 0.25, z), s: v3(s, s, s) });
     const c = palette[Math.floor(rnd() * palette.length)]; fc.push(new THREE.Color(c[0], c[1], c[2]));
   }
-  scene.add(instanced(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshStandardMaterial({ roughness: 0.7 }), fl, { colors: fc, shadow: false }));
+  const flowers = instanced(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshStandardMaterial({ roughness: 0.7 }), fl, { colors: fc, shadow: false }); scene.add(flowers); props.push(flowers);
   const leaves = []; const lc = [];
   for (let i = 0; i < 700; i++) {
     const z = -30 + rnd() * 50, side = rnd() < 0.5 ? -1 : 1; const x = pathX(z) + side * (1.5 + rnd() * 3);
     leaves.push({ p: v3(x, height(x, z) + 0.1, z), s: v3(0.25, 0.22 + rnd() * 0.2, 0.25), ry: rnd() * 6 });
     lc.push(new THREE.Color().setHSL(0.26 + rnd() * 0.05, 0.5, 0.12 + rnd() * 0.06));
   }
-  scene.add(instanced(jitterGeo(new THREE.IcosahedronGeometry(1, 1), 0.3, 4), new THREE.MeshStandardMaterial({ roughness: 0.9 }), leaves, { colors: lc }));
+  const bushes = instanced(jitterGeo(new THREE.IcosahedronGeometry(1, 1), 0.3, 4), new THREE.MeshStandardMaterial({ roughness: 0.9 }), leaves, { colors: lc }); scene.add(bushes); props.push(bushes);
 
-  const b = bench(); b.position.set(pathX(-1) - 2.0, height(-2.5, -1), -1); b.rotation.y = Math.PI / 2; scene.add(b);
+  const b = bench(); b.position.set(pathX(-1) - 2.0, height(-2.5, -1), -1); b.rotation.y = Math.PI / 2; scene.add(b); props.push(b);
   for (let z = 14; z > -60; z -= 13) { const l = lampPost(); const x = pathX(z) + 1.6; l.position.set(x, height(x, z), z); scene.add(l); }
-  // distant skyline in haze
-  const city = new THREE.MeshStandardMaterial({ color: 0x7d7a80, roughness: 0.9 });
-  for (let i = 0; i < 26; i++) { const w = 12 + rnd() * 20, h = 20 + rnd() * 60; const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, w), city); m.position.set(-180 + i * 15 + rnd() * 6, h / 2 - 2, -260 - rnd() * 60); scene.add(m); }
   scene.add(birds(7, 3, { center: v3(0, 0, -40), radius: 40, height: 24 }));
 
   const walk = (t) => {
@@ -444,12 +464,25 @@ function buildPark() {
     return { pos: v3(x, height(x, z), z), yaw: fw ? Math.atan2(dx, -0.1) : Math.atan2(-dx, 0.1), speed: v };
   };
   return {
-    scene, sky, sceneEV: 12, kelvin: 3600, sunDir,
+    scene, sky, sceneEV: 12, kelvin: 3600, sunDir, sunLight: lights.sun,
+    hdri: { file: 'models/sky/belfast_sunset_puresky.hdr.json', scale: 1.15 },
     groundAt: height, bounds: { minX: -60, maxX: 60, minZ: -80, maxZ: 40 },
     spawn: { pos: v3(pathX(7.5) + 0.3, 0, 7.5), yaw: 0, pitch: -0.02 },
     modelSpot: { pos: v3(pathX(0), height(pathX(0), 0), 0), yaw: 0 },
     seat: { pos: v3(pathX(-1) - 2.0, height(-2.5, -1), -1), yaw: Math.PI / 2, h: 0.46 },
-    walk, raycast: [terrain], horizon: null, poi: [], motion: true,
+    walk, raycast: [terrain, ...props], horizon: null, poi: [], motion: true,
+    lines: [{ name: 'Lối đi', pts: Array.from({ length: 45 }, (_, i) => { const z = 18 - i * 2; const x = pathX(z); return [x, height(x, z) + 0.02, z]; }) }],
+    // realistic trees, bushes, flowers and grass replace the placeholders once generated
+    enhance: async () => {
+      const near = trees.filter(t => Math.hypot(t.p.x, t.p.z) < 150).map(t => ({ p: t.p, h: (t.h || 7) * 1.25 }));
+      const wood = await forest(near, [['Ash Medium', 11], ['Oak Medium', 23], ['Ash Large', 5], ['Aspen Medium', 9], ['Oak Large', 2]], 5);
+      const bushSpots = leaves.filter((_, i) => i % 4 === 0).map(l => ({ p: l.p, h: 0.9 + l.s.y * 1.8 }));
+      const bushGroup = await forest(bushSpots, [['Bush 1', 3], ['Bush 2', 8], ['Bush 3', 5]], 9);
+      const fspots = fl.filter((_, i) => i % 2 === 0).map(f => ({ p: new THREE.Vector3(f.p.x, height(f.p.x, f.p.z), f.p.z), s: 0.35 + rnd() * 0.3 }));
+      const flowersNew = await flowerBeds(fspots, 4);
+      const grass = await grassField({ count: 26000, area: { x0: -45, x1: 45, z0: -55, z1: 25 }, place: (x, z, r) => (pathMask(x, z) > 0.2 || r() < smooth(25, 45, Math.hypot(x, z + 10)) ? null : height(x, z)), scale: [0.2, 0.42] });
+      return { add: [wood, bushGroup, flowersNew, grass], proxy: [treeGroup, bushes, flowers] };
+    },
   };
 }
 
@@ -486,13 +519,13 @@ function buildBeach() {
   const water = makeWater({ w: 3400, h: 3400, seg: 1, res: 1024, uWave: 0, uRipple: 0.85, uDistort: 0.03, uShallow: lin(0.16, 0.42, 0.42), uDeep: lin(0.02, 0.06, 0.1), uAmbient: amb, uSunDir: sunDir, uSunColor: lin(1, 0.5, 0.2), uGlint: 22, uFogColor: lin(1.0, 0.62, 0.45).multiplyScalar(1.2), uFogDensity: 0.0016, uShore: new THREE.Vector4(-6, 2.5, 0.045, 1) });
   water.position.y = 0.02;
   scene.add(water);
-  sunLights(scene, { dir: sunDir, K: 2700, I: 2.6, sky: lin(0.45, 0.4, 0.62), ground: lin(0.45, 0.33, 0.22), hemiI: 1.0, extent: 50 });
+  const lights = sunLights(scene, { dir: sunDir, K: 2700, I: 2.6, sky: lin(0.45, 0.4, 0.62), ground: lin(0.45, 0.33, 0.22), hemiI: 1.0, extent: 50 });
 
   const rnd = mulberry32(9);
   const rk = [];
   for (let i = 0; i < 26; i++) { const x = 14 + rnd() * 18, z = -4 - rnd() * 14; const s = 0.6 + rnd() * 2.2; rk.push({ p: v3(x, height(x, z) - s * 0.3, z), s: v3(s * (1 + rnd()), s * (0.6 + rnd() * 0.6), s), ry: rnd() * 6 }); }
   for (let i = 0; i < 8; i++) { const x = -40 + rnd() * 10, z = -30 - rnd() * 10; const s = 1 + rnd() * 3; rk.push({ p: v3(x, -0.5, z), s: v3(s, s * 0.8, s), ry: rnd() * 6 }); }
-  scene.add(rocks(rk, 4, 0x4d4640));
+  const beachRocks = rocks(rk, 4, 0x4d4640); scene.add(beachRocks);
   for (let i = 0; i < 9; i++) { const x = -34 + i * 9 + rnd() * 4, z = 22 + rnd() * 10; const p = palm(40 + i); p.position.set(x, height(x, z) - 0.1, z); p.rotation.y = rnd() * 6; scene.add(p); }
   // pier: a leading line into the sea
   const wood = new THREE.MeshStandardMaterial({ color: 0x5a4433, roughness: 0.85, map: detailTexture(17, { scale: 30, contrast: 0.4 }) });
@@ -502,7 +535,8 @@ function buildBeach() {
   scene.add(instanced(new THREE.CylinderGeometry(0.1, 0.12, 3.8, 6), wood, posts));
   scene.add(birds(9, 12, { center: v3(-10, 0, -30), radius: 30, height: 14, color: 0x231d1c }));
   return {
-    scene, sky, sceneEV: 11.5, kelvin: 3200, sunDir,
+    scene, sky, sceneEV: 11.5, kelvin: 3200, sunDir, sunLight: lights.sun, water,
+    hdri: { file: 'models/sky/qwantani_sunset_puresky.hdr.json', scale: 1.2 },
     groundAt: (x, z) => {
       const h = height(x, z);
       if (x > -15.2 && x < -12.8 && z < -3 && z > -73) return Math.max(h, 1.38);
@@ -512,7 +546,8 @@ function buildBeach() {
     walkable: (x, z) => height(x, z) > 0.05 || (x > -15.2 && x < -12.8 && z < -3 && z > -73),
     spawn: { pos: v3(2, 0, 9), yaw: 0.05, pitch: 0.01 },
     modelSpot: { pos: v3(0, height(0, 0.5), 0.5), yaw: 0 },
-    raycast: [terrain, water, deck], horizon: { y: 0, far: true }, poi: [{ name: 'mặt trời', dir: sunDir }], motion: true,
+    raycast: [terrain, water, deck, beachRocks], horizon: { y: 0, far: true },
+    lines: [{ name: 'Cầu cảng', pts: Array.from({ length: 36 }, (_, i) => [-14, 1.4, -3 - i * 2]) }], poi: [{ name: 'mặt trời', dir: sunDir }], motion: true,
   };
 }
 
@@ -544,9 +579,10 @@ function buildLake() {
   const sunDir = sunVec(28, 15);
   const sky = makeSky({ zenith: lin(0.22, 0.42, 0.85).multiplyScalar(1.5), horizon: lin(0.95, 0.9, 0.88).multiplyScalar(1.6), ground: lin(0.3, 0.32, 0.3), sunDir, sunColor: lin(1, 0.85, 0.65), sunInt: 50, glow1: 0.5, glow2: 1.4, cloud: 0.3, cloudScale: 1.1, cloudLit: lin(2.2, 2.0, 1.85), cloudShade: lin(0.75, 0.8, 0.95), haze: 0.4 });
   scene.add(sky);
-  scene.fog = new THREE.FogExp2(lin(0.62, 0.72, 0.86).multiplyScalar(1.1), 0.0011);
+  scene.fog = new THREE.FogExp2(lin(0.62, 0.72, 0.86).multiplyScalar(1.1), 0.0008);
   const terrain = makeTerrain({
-    size: 1700, seg: 260, height, offsetZ: -300, detail: detailTexture(14, { scale: 14, contrast: 0.5, speck: 0.3 }),
+    size: 1700, seg: 260, height, offsetZ: -300,
+    blend: { a: groundTex('grass.jpg', 420), b: groundTex('dirt_color.jpg', 420), normal: groundTex('dirt_normal.jpg', 420, false), desatB: 0.8, mask: (x, z, h, slope) => clamp(smooth(0.25, 0.5, slope) + smooth(60, 120, h) + smooth(1.2, 0.3, h), 0, 1) },
     color: (x, z, h, slope) => {
       const n = fbm(n2, x * 0.02, z * 0.02, 3);
       let c = [0.05 + n * 0.02, 0.1 + n * 0.03, 0.05];
@@ -556,15 +592,18 @@ function buildLake() {
       const snow = smooth(150 + n * 40, 185 + n * 40, h) * (1 - smooth(0.55, 0.8, slope));
       c = [lerp(c[0], 0.85, snow), lerp(c[1], 0.87, snow), lerp(c[2], 0.9, snow)];
       const beach = smooth(1.2, 0.2, h);
-      return [lerp(c[0], 0.3, beach), lerp(c[1], 0.27, beach), lerp(c[2], 0.22, beach)];
+      c = [lerp(c[0], 0.3, beach), lerp(c[1], 0.27, beach), lerp(c[2], 0.22, beach)];
+      // the photo textures carry the colour now; vertex colour only shifts brightness and snow
+      const lum = (c[0] + c[1] + c[2]) / 3;
+      const bright = 0.5 + lum * 1.1 + snow * 2.1;
+      return [bright, bright, bright * (1 + snow * 0.06)];
     },
   });
-  terrain.material.map.repeat.set(160, 160);
   scene.add(terrain);
-  const water = makeWater({ w: 520, h: 520, seg: 1, res: 1024, uRipple: 0.18, uDistort: 0.006, uShallow: lin(0.12, 0.22, 0.2), uDeep: lin(0.02, 0.05, 0.06), uAmbient: lin(0.45, 0.55, 0.7), uSunDir: sunDir, uSunColor: lin(1, 0.85, 0.65), uGlint: 6, uFogColor: lin(0.62, 0.72, 0.86).multiplyScalar(1.1), uFogDensity: 0.0011 });
+  const water = makeWater({ w: 520, h: 520, seg: 1, res: 1024, uRipple: 0.18, uDistort: 0.006, uShallow: lin(0.12, 0.22, 0.2), uDeep: lin(0.02, 0.05, 0.06), uAmbient: lin(0.45, 0.55, 0.7), uSunDir: sunDir, uSunColor: lin(1, 0.85, 0.65), uGlint: 6, uFogColor: lin(0.62, 0.72, 0.86).multiplyScalar(1.1), uFogDensity: 0.0008 });
   water.position.set(LC.x, 0, LC.z);
   scene.add(water);
-  sunLights(scene, { dir: sunDir, K: 4800, I: 3.2, sky: lin(0.48, 0.62, 0.95), ground: lin(0.22, 0.26, 0.2), hemiI: 1.2, extent: 60 });
+  const lights = sunLights(scene, { dir: sunDir, K: 4800, I: 3.2, sky: lin(0.48, 0.62, 0.95), ground: lin(0.22, 0.26, 0.2), hemiI: 1.2, extent: 60 });
 
   const rnd = mulberry32(77);
   const pines = [];
@@ -577,10 +616,10 @@ function buildLake() {
     pines.push({ p: v3(x, h - 0.3, z), h: 2.6 + rnd() * 2.4 });
   }
   for (let i = 0; i < 60; i++) { const x = (rnd() < 0.5 ? -1 : 1) * (16 + rnd() * 40), z = -5 + rnd() * 40; const h = height(x, z); if (h > 0.5) pines.push({ p: v3(x, h - 0.2, z), h: 2.8 + rnd() * 2 }); }
-  scene.add(pineTrees(pines, 5));
+  const pineMesh = pineTrees(pines, 5); scene.add(pineMesh);
   const rk = [];
   for (let i = 0; i < 40; i++) { const x = -30 + rnd() * 60, z = -18 + rnd() * 12; const s = 0.3 + rnd() * 1.2; rk.push({ p: v3(x, height(x, z) - s * 0.4, z), s: v3(s * 1.4, s * 0.7, s), ry: rnd() * 6 }); }
-  scene.add(rocks(rk, 9, 0x6f6c66));
+  const lakeRocks = rocks(rk, 9, 0x6f6c66); scene.add(lakeRocks);
   // dock
   const wood = new THREE.MeshStandardMaterial({ color: 0x6a5340, roughness: 0.85, map: detailTexture(19, { scale: 30, contrast: 0.45 }) });
   const deck = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.14, 44), wood); deck.position.set(7, 0.55, -15); deck.castShadow = deck.receiveShadow = true; scene.add(deck);
@@ -612,20 +651,41 @@ function buildLake() {
   wf.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(right, up, nrm));
   wf.position.copy(S0).add(T0).multiplyScalar(0.5).addScaledVector(nrm, 2.2); scene.add(wf);
   wf.userData.update = (t) => { wfMat.uniforms.uTime.value = t; };
-  const mistMat = new THREE.MeshBasicMaterial({ color: lin(1.4, 1.45, 1.5), transparent: true, opacity: 0.3, depthWrite: false, fog: false });
+  const mistMat = new THREE.MeshBasicMaterial({ color: lin(1.4, 1.45, 1.5), transparent: true, opacity: 0.12, depthWrite: false, fog: false });
   for (let i = 0; i < 3; i++) { const m = new THREE.Mesh(new THREE.SphereGeometry(8 + i * 4, 16, 10), mistMat); m.position.copy(S0).addScaledVector(toward, 4 + i * 4).setY(1.5); m.scale.y = 0.45; scene.add(m); }
   // morning mist over the far lake
-  const fogMat = new THREE.MeshBasicMaterial({ color: lin(1.1, 1.15, 1.2), transparent: true, opacity: 0.18, depthWrite: false, side: THREE.DoubleSide });
-  for (let i = 0; i < 5; i++) { const m = new THREE.Mesh(new THREE.PlaneGeometry(260, 9), fogMat); m.position.set(-40 + i * 25, 3 + i, -230 - i * 12); scene.add(m); }
+
   scene.add(birds(5, 19, { center: v3(0, 0, -140), radius: 70, height: 40 }));
   return {
-    scene, sky, sceneEV: 12.5, kelvin: 5000, sunDir,
+    scene, sky, sceneEV: 12.5, kelvin: 5000, sunDir, sunLight: lights.sun, water,
+    hdri: { file: 'models/sky/kloofendal_28d_misty_puresky.hdr.json', scale: 1.3 },
     groundAt: (x, z) => { if (x > 5.9 && x < 8.1 && z < 7 && z > -37) return Math.max(0.62, height(x, z)); return Math.max(height(x, z), -0.3); },
     walkable: (x, z) => height(x, z) > 0.05 || (x > 5.9 && x < 8.1 && z < 7 && z > -37),
     bounds: { minX: -80, maxX: 80, minZ: -40, maxZ: 60 },
     spawn: { pos: v3(0, 0, 16), yaw: 0.12, pitch: 0.04 },
     modelSpot: { pos: v3(7, 0.62, -33), yaw: 0 },
-    raycast: [terrain, water, deck], horizon: { y: 0, far: false }, motion: true,
+    raycast: [terrain, water, deck, pineMesh, lakeRocks], horizon: { y: 0, far: false }, motion: true,
+    lines: [{ name: 'Cầu gỗ', pts: Array.from({ length: 23 }, (_, i) => [7, 0.62, 6 - i * 2]) }],
+    enhance: async ({ renderer }) => {
+      // near the photographer the pines are full trees; farther ones are cards rendered from the same trees
+      const near = pines.filter(p => Math.hypot(p.p.x, p.p.z - 10) < 170).map(p => ({ p: p.p, h: p.h * 3.6 }));
+      const wood = await forest(near, [['Pine Medium', 4], ['Pine Large', 12], ['Pine Small', 7], ['Pine Medium', 31]], 8);
+      const keepFar = pines.filter(p => Math.hypot(p.p.x, p.p.z - 10) >= 170).map(p => ({ p: p.p, h: p.h * 3.6 }));
+      // impostors are cheap, so cover the lower slopes with a real forest
+      const rf = mulberry32(91);
+      for (let i = 0; i < 9000 && keepFar.length < 4200; i++) {
+        const a = rf() * Math.PI * 2, r = 165 + Math.pow(rf(), 0.8) * 480;
+        const x = LC.x + Math.cos(a) * r, z = LC.z + Math.sin(a) * r * 1.1;
+        if (Math.hypot(x, z - 10) < 170) continue;
+        const h = height(x, z); if (h < 1 || h > 88) continue;
+        const slope = Math.abs(height(x + 3, z) - h) + Math.abs(height(x, z + 3) - h);
+        if (slope > 4.5 || rf() > 1 - h / 140) continue;
+        keepFar.push({ p: new THREE.Vector3(x, h - 0.4, z), h: 9 + rf() * 10 });
+      }
+      const farMesh = await impostorForest(renderer, keepFar, [['Pine Medium', 4], ['Pine Large', 12]], 6);
+      const grass = await grassField({ count: 14000, area: { x0: -60, x1: 60, z0: -20, z1: 60 }, place: (x, z) => { const h = height(x, z); return h > 0.6 && h < 12 ? h : null; }, scale: [0.22, 0.5], tint: 0xd8e6b8 });
+      return { add: [wood, farMesh, grass], proxy: [pineMesh] };
+    },
     poi: [{ name: 'thác nước', pos: S0.clone().add(T0).multiplyScalar(0.5) }, { name: 'đầu cầu gỗ', pos: v3(7, 0.6, -36) }],
     waterfall: S0.clone().add(T0).multiplyScalar(0.5),
   };
@@ -639,11 +699,11 @@ function buildNight() {
   scene.fog = new THREE.FogExp2(lin(0.035, 0.025, 0.025), 0.011);
   const asphalt = new THREE.MeshStandardMaterial({ color: 0x1b1c1e, roughness: 0.22, metalness: 0.0, map: detailTexture(31, { scale: 40, contrast: 0.5, speck: 0.4 }) });
   asphalt.map.repeat.set(4, 60);
-  const road = new THREE.Mesh(new THREE.PlaneGeometry(9, 320), asphalt); road.rotation.x = -Math.PI / 2; road.position.set(0, 0, -100); road.receiveShadow = true; scene.add(road);
+  const road = new THREE.Mesh(new THREE.PlaneGeometry(9, 320), asphalt); road.rotation.x = -Math.PI / 2; road.position.set(0, 0, -100); road.receiveShadow = true; road.userData.ground = true; scene.add(road);
   const paveMat = new THREE.MeshStandardMaterial({ color: 0x5d5650, roughness: 0.6, map: detailTexture(33, { scale: 60, contrast: 0.35 }) });
   paveMat.map.repeat.set(2, 60);
   const walks = [];
-  for (const s of [-1, 1]) { const w = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.15, 320), paveMat); w.position.set(s * 6.1, 0.075, -100); w.receiveShadow = true; scene.add(w); walks.push(w); }
+  for (const s of [-1, 1]) { const w = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.15, 320), paveMat); w.position.set(s * 6.1, 0.075, -100); w.receiveShadow = true; w.userData.ground = true; scene.add(w); walks.push(w); }
   // lane markings
   const dash = new THREE.MeshStandardMaterial({ color: 0xbbb8a8, roughness: 0.5 });
   for (let z = 50; z > -250; z -= 6) { const d = new THREE.Mesh(new THREE.PlaneGeometry(0.12, 2.4), dash); d.rotation.x = -Math.PI / 2; d.position.set(0, 0.005, z); scene.add(d); }
@@ -753,6 +813,11 @@ function buildNight() {
     spawn: { pos: v3(-4.5, 0, 4.5), yaw: 0.02, pitch: 0.03 },
     modelSpot: { pos: v3(-3.9, 0, -1.5), yaw: 0 },
     raycast: [road, ...walks, ...buildings, lanterns], horizon: null, poi: [], motion: true,
+    lines: [
+      { name: 'Mép vỉa hè', pts: Array.from({ length: 48 }, (_, i) => [-4.5, 0.15, 40 - i * 4]) },
+      { name: 'Mép vỉa hè', pts: Array.from({ length: 48 }, (_, i) => [4.5, 0.15, 40 - i * 4]) },
+      { name: 'Hàng đèn lồng', pts: Array.from({ length: 48 }, (_, i) => [0, 5, 30 - i * 4]) },
+    ],
     vehicles: (t) => vehicles.map(v => { const u = ((v.phase + t * v.speed) % loop + loop) % loop; return { x: v.lane, z: v.dir < 0 ? 50 - u : -230 + u, dir: v.dir }; }),
     extraUpdate: vehUpdate,
   };
@@ -762,7 +827,8 @@ function buildNight() {
 let rectInit = false;
 export const STUDIO_LIGHTS = {
   rembrandt: { name: 'Rembrandt', key: [-1.6, 2.3, 1.2], keyI: 9, fill: [1.8, 1.4, 2.0], fillI: 1.6, rim: 0.9, bg: 0.9 },
-  butterfly: { name: 'Butterfly', key: [0, 2.6, 1.7], keyI: 9, fill: [0, 0.7, 1.6], fillI: 2.2, rim: 0.6, bg: 1.1 },
+  // butterfly: the key hangs high above the camera axis and tilts down onto the face, out of the frame
+  butterfly: { name: 'Butterfly', key: [0, 2.8, 1.25], keyI: 10, fill: [0, 0.55, 1.1], fillI: 2.2, rim: 0.6, bg: 1.1 },
   split: { name: 'Split', key: [-2.0, 1.6, 0.05], keyI: 8, fill: [2, 1.4, 1.5], fillI: 0.35, rim: 0.4, bg: 0.6 },
   rim: { name: 'Viền sáng', key: [-1.2, 1.9, 2.2], keyI: 3, fill: [1.4, 1.4, 2.2], fillI: 1.2, rim: 3.2, bg: 0.4 },
   lowkey: { name: 'Low-key', key: [-1.5, 2.1, 1.1], keyI: 9, fill: [1.8, 1.4, 2.0], fillI: 0.15, rim: 1.4, bg: 0.0 },
@@ -773,12 +839,12 @@ function buildStudio() {
   scene.background = new THREE.Color(0x000000);
   const paper = new THREE.MeshStandardMaterial({ color: 0x7a7874, roughness: 0.95, side: THREE.DoubleSide });
   // seamless paper: floor (z -1.5..4.5), a 1.5m cove, then the back wall at z = -3
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(9, 6), paper); floor.rotation.x = -Math.PI / 2; floor.position.set(0, 0, 1.5); floor.receiveShadow = true; scene.add(floor);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(9, 6), paper); floor.rotation.x = -Math.PI / 2; floor.position.set(0, 0, 1.5); floor.receiveShadow = true; floor.userData.ground = true; scene.add(floor);
   const cove = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 9, 24, 1, true, Math.PI, Math.PI / 2), paper);
   cove.rotation.z = Math.PI / 2; cove.position.set(0, 1.5, -1.5); scene.add(cove);
   const back = new THREE.Mesh(new THREE.PlaneGeometry(9, 6), paper); back.position.set(0, 4.5, -3); scene.add(back);
   const dark = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 1 });
-  const room = new THREE.Mesh(new THREE.BoxGeometry(14, 8, 14), dark); room.material.side = THREE.BackSide; room.position.set(0, 4, 0); scene.add(room);
+  const room = new THREE.Mesh(new THREE.BoxGeometry(14, 8, 14), dark); room.material.side = THREE.BackSide; room.position.set(0, 3.98, 0); scene.add(room); // bottom sits just below the paper floor (no z-fighting)
   const stool = new THREE.Group();
   const sm = new THREE.MeshStandardMaterial({ color: 0x2a2a2a, roughness: 0.5, metalness: 0.4 });
   const seat = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.05, 20), sm); seat.position.y = 0.62; stool.add(seat);
@@ -814,5 +880,114 @@ function buildStudio() {
     seat: { pos: v3(0, 0, -0.15), yaw: 0, h: 0.64, stool },
     raycast: [floor, cove, back, room], horizon: null, poi: [], motion: false,
     applyLight, lights: STUDIO_LIGHTS,
+    envLights: () => [
+      { pos: key.position.clone(), w: 1.0, h: 1.4, i: 4 * key.intensity / 9 },
+      ...(fill.intensity > 0.2 ? [{ pos: fill.position.clone(), w: 1.2, h: 1.2, i: 4 * fill.intensity / 9 }] : []),
+      { pos: rimL.position.clone(), w: 0.3, h: 0.3, i: 6 * rimL.intensity / 30 },
+    ],
   };
+}
+
+// ---------------------------------------------------------------- image-based lighting
+// The environment map is rendered from each scene's own sky (or softboxes), so reflections,
+// catchlights in the eyes and the soft fill on skin always agree with the sun or lamps in view.
+const ENV_GROUND = { park: [0.05, 0.08, 0.035], beach: [0.32, 0.24, 0.16], lake: [0.06, 0.08, 0.06], night: [0.012, 0.01, 0.01], studio: [0.02, 0.02, 0.02] };
+export function applyEnvironment(renderer, S) {
+  const env = new THREE.Scene();
+  env.background = new THREE.Color(0x000000);
+  if (S.sky) { const sky = S.sky.clone(); sky.position.set(0, 0, 0); env.add(sky); }
+  const gc = ENV_GROUND[S.id] || [0.05, 0.05, 0.05];
+  const ground = new THREE.Mesh(new THREE.CircleGeometry(1500, 32), new THREE.MeshBasicMaterial({ color: lin(...gc) }));
+  ground.rotation.x = -Math.PI / 2; ground.position.y = -1.6; env.add(ground);
+  if (S.id === 'night') {
+    const cols = [[9, 1.6, 0.6], [10, 5, 0.9], [8, 0.9, 2.6], [10, 3, 0.5]];
+    for (let i = 0; i < 40; i++) {
+      const z = 8 - i * 7, x = (i % 6 - 2.5) * 2.3;
+      const m = new THREE.Mesh(new THREE.SphereGeometry(0.4, 8, 6), new THREE.MeshBasicMaterial({ color: lin(...cols[i % 4]) }));
+      m.position.set(x, 4, z); env.add(m);
+    }
+    const shop = new THREE.Mesh(new THREE.PlaneGeometry(300, 2.4), new THREE.MeshBasicMaterial({ color: lin(0.5, 0.36, 0.2), side: THREE.DoubleSide }));
+    shop.position.set(-7.7, 1.3, -100); shop.rotation.y = Math.PI / 2; env.add(shop);
+    const shop2 = shop.clone(); shop2.position.x = 7.7; env.add(shop2);
+  }
+  if (S.id === 'studio' && S.envLights) for (const L of S.envLights()) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(L.w, L.h), new THREE.MeshBasicMaterial({ color: lin(L.i, L.i, L.i * 0.97), side: THREE.DoubleSide }));
+    m.position.copy(L.pos); m.lookAt(0, 1.45, 0); env.add(m);
+  }
+  const pm = new THREE.PMREMGenerator(renderer);
+  const rt = pm.fromScene(env, 0.02, 0.1, 2600);
+  pm.dispose();
+  env.traverse(o => { if (o.geometry && o.geometry !== S.sky?.geometry) o.geometry.dispose(); });
+  S.envRT?.dispose();
+  S.envRT = rt;
+  S.scene.environment = rt.texture;
+  if (!S.envTuned) {
+    // the environment now supplies the sky fill, so the old hemisphere fill is mostly redundant
+    S.scene.traverse(o => { if (o.isHemisphereLight) o.intensity *= 0.4; });
+    S.envTuned = true;
+  }
+}
+
+
+// ---------------------------------------------------------------- photographed skies
+// A cropped 4K Poly Haven sky (CC0) replaces the procedural dome. The photo is turned so its sun sits at the
+// scene's sun azimuth; the sun's elevation and colour, the haze colour and the sky brightness come from it.
+const SKY_FRAG = /* glsl */`
+uniform sampler2D tSky; uniform float uRot, uScale, uClamp, uVmax; uniform vec3 uBelow;
+varying vec3 vDir;
+void main(){
+  vec3 d = normalize(vDir);
+  float az = atan(d.x, -d.z) + uRot;
+  float u = fract(az / 6.2831853 + 0.5);
+  float el = asin(clamp(d.y, -1.0, 1.0));
+  float v = (1.5707963 - el) / (3.1415927 * uVmax);
+  vec3 c = texture2D(tSky, vec2(u, 1.0 - clamp(v, 0.0, 0.999))).rgb;
+  c = mix(c, uBelow, smoothstep(0.97, 1.05, v));
+  gl_FragColor = vec4(min(c * uScale, vec3(uClamp)), 1.0);
+}`;
+const skyCache = {};
+function loadSkyData(file) {
+  return (skyCache[file] ||= (async () => {
+    const res = await fetch(file); if (!res.ok) throw new Error('không tải được bầu trời');
+    const j = await res.json();
+    const s = atob(j.b64); const u8 = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u8[i] = s.charCodeAt(i);
+    const ld = new RGBELoader(); ld.setDataType(THREE.HalfFloatType);
+    const td = ld.parse(u8.buffer);
+    const tex = new THREE.DataTexture(td.data, td.width, td.height, THREE.RGBAFormat, td.type);
+    tex.colorSpace = THREE.LinearSRGBColorSpace; tex.minFilter = THREE.LinearFilter; tex.magFilter = THREE.LinearFilter;
+    tex.generateMipmaps = false; tex.flipY = true; tex.wrapS = THREE.RepeatWrapping; tex.needsUpdate = true;
+    delete j.b64;
+    return { tex, meta: j };
+  })());
+}
+export async function applySky(renderer, S) {
+  if (!S.hdri || !S.sky) return false;
+  const { tex, meta } = await loadSkyData(S.hdri.file);
+  const scale = S.hdri.scale / Math.max(meta.skyMedian, 1e-3);
+  // keep the scene's sun azimuth, take the photo's elevation
+  const az = Math.atan2(S.sunDir.x, -S.sunDir.z);
+  const el = meta.sun.elevation * Math.PI / 180;
+  S.sunDir.set(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el)).normalize();
+  const rot = (meta.sun.u - 0.5) * Math.PI * 2 - az;
+  const below = new THREE.Color().setRGB(...meta.horizon.map(v => v * 0.6), THREE.LinearSRGBColorSpace);
+  const mat = new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false, fog: false,
+    uniforms: { tSky: { value: tex }, uRot: { value: rot }, uScale: { value: scale }, uClamp: { value: 500 }, uVmax: { value: meta.vmax }, uBelow: { value: below } },
+    vertexShader: /* glsl */`varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: SKY_FRAG,
+  });
+  S.sky.material.dispose(); S.sky.material = mat;
+  if (S.sunLight) {
+    const c = meta.sun.color; const m = Math.max(...c, 1e-4);
+    S.sunLight.color.setRGB(c[0] / m, c[1] / m, c[2] / m, THREE.LinearSRGBColorSpace);
+    S.sunLight.position.copy(S.sunLight.target.position).addScaledVector(S.sunDir, 120);
+  }
+  const hz = meta.horizon.map(v => v * scale * 0.9);
+  if (S.scene.fog) S.scene.fog.color.setRGB(hz[0], hz[1], hz[2], THREE.LinearSRGBColorSpace);
+  if (S.water) S.water.material.uniforms.uFogColor.value.setRGB(hz[0], hz[1], hz[2], THREE.LinearSRGBColorSpace);
+  // the environment light comes from the photographed sky, with the sun spike clamped (the sun lamp does that job)
+  mat.uniforms.uClamp.value = S.hdri.scale * 6;
+  applyEnvironment(renderer, S);
+  mat.uniforms.uClamp.value = 500;
+  return true;
 }
