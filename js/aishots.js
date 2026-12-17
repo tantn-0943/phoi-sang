@@ -1,21 +1,16 @@
 // "Ảnh mẫu AI": the game plays photographer on the current level. Each try picks a pose, one of the
 // level's good spots and a settings variant; main.js shoots it with the real pipeline and the same judge
-// as the player, and the best frames are kept. A built-in set per level ships as files in ai-shots/,
-// and every batch shot in the browser is kept on this device (IndexedDB).
+// as the player, and the best frames are kept. A built-in set per level can ship as files in ai-shots/
+// (none at the moment: the old set used the removed poses), and every batch shot in the browser is kept on this
+// device (IndexedDB).
 
 export const BATCH = { tries: 9, keep: 5, show: 5, min: 3 };
 
-// poses that read well in each kind of scene; the level's own pose is always among the tries
-const STANDING = ['stand', 'contrapposto', 'handHip', 'overShoulder', 'hairTouch', 'thinking', 'armsCrossed', 'joy', 'tuckHair', 'bouquetSide', 'bookChest', 'flowerHair', 'armUpHair', 'crossLegs', 'pockets', 'tiltLean', 'twirl', 'chinHands', 'nonLa', 'jump', 'sitGround'];
-export function posePool(level, scene) {
+// the poses the AI tries: every pose in the library (built from reviewed photos) that the place allows;
+// seated ones only where there is something to sit on. The level's own pose is always among the tries.
+export function posePool(level, scene, poses) {
   if (level.walking) return [];
-  const obj = new Set(level.objectives.map(o => o.id));
-  if (obj.has('silhouette')) return ['joy', 'jump', 'twirl', 'armUpHair', 'skyLook', 'handHip'];
-  if (obj.has('headshot')) return ['stand', 'hairTouch', 'thinking', 'chinHands', 'tuckHair', 'flowerHair', 'overShoulder'];
-  const list = [...STANDING];
-  if (scene.sunDir) list.push('shadeSun', 'skyLook');
-  if (scene.seat) list.push('sitBench');
-  return list;
+  return poses.filter(p => !p.custom && (!p.seat || scene.seat)).map(p => p.id);
 }
 
 // Settings variants per spot style. Arrays are choices; a try draws one value from each.
@@ -86,8 +81,8 @@ const DB = 'phoisang-ai', STORE = 'shots', PER_LEVEL = 24;
 function idb() {
   return new Promise((ok, fail) => {
     try {
-      const r = indexedDB.open(DB, 2);
-      r.onupgradeneeded = () => { const db = r.result; if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE, { keyPath: 'id' }); if (!db.objectStoreNames.contains('collections')) db.createObjectStore('collections', { keyPath: 'id' }); };
+      const r = indexedDB.open(DB, 3);
+      r.onupgradeneeded = () => { const db = r.result; for (const s of [STORE, 'collections', 'audits']) if (!db.objectStoreNames.contains(s)) db.createObjectStore(s, { keyPath: 'id' }); };
       r.onsuccess = () => ok(r.result); r.onerror = () => fail(r.error);
     } catch (e) { fail(e); }
   });

@@ -3,8 +3,7 @@
 // becomes a level: the photo itself is the backdrop seen from the photographer's spot, the person is painted
 // out and replaced by the 3D model in the same pose, and shots are judged by how close they come to it.
 import { clamp, drawToCanvas, fmtN } from './util.js';
-import { extractFeatures, FEATURES, liftTo3D } from './ai.js';
-import { retarget } from './character.js';
+import { extractFeatures, FEATURES } from './ai.js';
 import { readCollection } from './photoscene.js';
 
 export const EYE_H = [1.58, 1.02, 0.42]; // the photographer's eye heights in the game
@@ -46,14 +45,7 @@ export function analyseTarget(img, kps) {
     const pitch = el - Math.atan((0.5 - eye.y) * 2 * tanV);
     const az = Math.atan((eye.x - 0.5) * 2 * tanV * aspect);
     const Dh = D * Math.cos(el);
-    // sitting: thighs nearer horizontal than vertical in the picture
-    const legs = [[11, 13], [12, 14]].filter(([a, b]) => ok(a) && ok(b));
-    const sitting = legs.length > 0 && legs.every(([a, b]) => Math.abs(kps[b].y - kps[a].y) < Math.abs(kps[b].x - kps[a].x) * aspect * 0.9);
-    const { kp3, away } = liftTo3D(kps, W, H);
-    const pose = retarget(kp3);
-    pose.yawOffset = away ? 180 : 0;
-    pose.lookCamera = !away && ok(1) && ok(2);
-    Object.assign(est, { eye, headFrac, framing, F, N, D, hEst: h, k, pitch, az, spot: [Math.sin(az) * Dh, -Math.cos(az) * Dh], pose, away, sitting, kps: kps.map(p => ({ x: +p.x.toFixed(4), y: +p.y.toFixed(4), score: +p.score.toFixed(3) })) });
+    Object.assign(est, { eye, headFrac, framing, F, N, D, hEst: h, k, pitch, az, spot: [Math.sin(az) * Dh, -Math.cos(az) * Dh], kps: kps.map(p => ({ x: +p.x.toFixed(4), y: +p.y.toFixed(4), score: +p.score.toFixed(3) })) });
     est.light = lightFrom(img, est, light, tanV);
   } else {
     const F = strong ? 50 : 24;
@@ -90,9 +82,11 @@ function lightFrom(img, est, light, tanV) {
 const near = (list, v) => list.reduce((a, b) => (Math.abs(b - v) < Math.abs(a - v) ? b : a));
 const thirdsComp = (v) => Math.round(clamp(v, -1.67, 1.67) * 3) / 3;
 export function recipeSettings(est, dev, devAspect) {
+  // a portrait photo was taken with the camera on its side: the frame is tall and its height is the long side
+  const vertical = est.aspect < 1, frameA = vertical ? 1 / devAspect : devAspect;
   // match the vertical field of view, or the horizontal one when the photo is wider than the camera frame
-  const tanV = est.aspect <= devAspect ? est.tanV : est.tanV * est.aspect / devAspect;
-  const eq = 12 / tanV;
+  const tanV = est.aspect <= frameA ? est.tanV : est.tanV * est.aspect / frameA;
+  const eq = (vertical ? 12 * devAspect : 12) / tanV;
   const comp = thirdsComp((est.bright - 0.46) * 4);
   const mono = est.sat < 0.04;
   if (dev === 'canon') {
@@ -102,21 +96,22 @@ export function recipeSettings(est, dev, devAspect) {
     else if (fa < 18) { lens = 'wide'; focal = clamp(Math.round(fa), 10, 18); }
     else if (fa <= 55) { lens = 'kit'; focal = Math.round(fa); }
     else { lens = 'tele'; focal = clamp(Math.round(fa), 55, 250); }
-    const wb = est.warmth > 0.08 ? 'shade' : est.warmth > 0.04 ? 'cloudy' : est.warmth < -0.04 ? 'fluor' : 'auto';
-    return { lens, focal, mode: 'Av', N: near([1.8, 2, 2.8, 4, 5.6, 8, 11], Math.max(1.8, est.N / 1.6)), isoAuto: true, comp, wb, style: mono ? 'mono' : est.sat > 0.4 ? 'landscape' : 'standard', af: 'one', face: true };
+    const wb = est.warmth > 0.08 || est.kind === 'golden' ? 'shade' : est.warmth > 0.04 ? 'cloudy' : est.warmth < -0.04 ? 'fluor' : 'auto';
+    return { lens, focal, mode: 'Av', N: near([1.8, 2, 2.8, 4, 5.6, 8, 11], Math.max(1.8, est.N / 1.6)), isoAuto: true, comp, wb, style: mono ? 'mono' : est.sat > 0.4 ? 'landscape' : 'standard', af: 'one', face: true, vertical };
   }
   const zoom = eq > 77 ? clamp(Math.round(eq / 77 * 3 * 2) / 2, 3, 6) : near([0.5, 1, 2, 3], eq / 24 * (eq > 50 ? 1.04 : 1));
-  return { zoom, mode: est.person && est.N <= 2.8 ? 'portrait' : 'photo', depthN: clamp(est.N, 1.4, 16), comp: near([-2, -1.67, -1.33, -1, -0.67, -0.33, 0, 0.33, 0.67, 1, 1.33, 1.67, 2], comp), style: mono ? 'mono' : est.warmth > 0.06 ? 'warm' : est.sat > 0.4 ? 'vibrant' : 'standard', face: true };
+  return { zoom, mode: est.person && est.N <= 2.8 ? 'portrait' : 'photo', depthN: clamp(est.N, 1.4, 16), comp: near([-2, -1.67, -1.33, -1, -0.67, -0.33, 0, 0.33, 0.67, 1, 1.33, 1.67, 2], comp), style: mono ? 'mono' : est.warmth > 0.06 || est.kind === 'golden' ? 'warm' : est.sat > 0.4 ? 'vibrant' : 'standard', face: true, vertical };
 }
 function settingsTxt(s, dev) {
   if (dev === 'canon') return `${s.lens === 'nifty' ? 'EF 50mm f/1.8' : `${{ kit: 'EF-S 18-55', wide: 'EF-S 10-18', tele: 'EF-S 55-250' }[s.lens]} ở ${s.focal}mm`} · Av ${fmtN(s.N)}${s.comp ? ` · bù ${s.comp > 0 ? '+' : '−'}${Math.abs(s.comp).toFixed(1).replace('.0', '')} EV` : ''}${s.wb !== 'auto' ? ' · WB ' + { shade: 'Bóng râm', cloudy: 'Trời mây', fluor: 'Huỳnh quang' }[s.wb] : ''}${s.style === 'mono' ? ' · đen trắng' : ''}`;
   return `${s.zoom}× · ${s.mode === 'portrait' ? `Chân dung ƒ${s.depthN}` : 'Ảnh'}${s.comp ? ` · phơi sáng ${s.comp > 0 ? '+' : '−'}${Math.abs(s.comp).toFixed(1)}` : ''}${s.style !== 'standard' ? ' · phong cách ' + { mono: 'Đen trắng', warm: 'Ấm', vibrant: 'Rực rỡ' }[s.style] : ''}`;
 }
+export function describeEst(est) { return describe(est); }
 function describe(est) {
   const L = est.light, out = [];
   const dir = (a) => { const d = ((a * DEG % 360) + 540) % 360 - 180; return Math.abs(d) < 40 ? 'phía sau mẫu (ngược sáng)' : Math.abs(d) > 140 ? 'sau lưng người chụp' : d < 0 ? 'bên trái khung' : 'bên phải khung'; };
   if (est.person) {
-    out.push(`Người trong ảnh: khung ${FRAMING_TXT[est.framing]}, mắt ở ${Math.round(est.eye.x * 100)}% ngang · ${Math.round(est.eye.y * 100)}% dọc; ${est.away ? 'quay lưng về máy' : 'dáng đã chép sang mẫu 3D'}.`);
+    out.push(`Người trong ảnh: khung ${FRAMING_TXT[est.framing]}, mắt ở ${Math.round(est.eye.x * 100)}% ngang · ${Math.round(est.eye.y * 100)}% dọc.`);
     out.push(`Ống kính khoảng ${est.F}mm (quy đổi full-frame), xóa phông ${est.bokeh > 0.9 ? 'mạnh' : est.bokeh > 0.4 ? 'vừa' : 'nhẹ'} nên khẩu khoảng f/${est.N}.`);
     out.push(`Máy cao khoảng ${est.hEst.toFixed(1)} m (tầm ${HEIGHT_TXT[est.k]}), cách mẫu khoảng ${est.D.toFixed(1)} m, ${Math.abs(est.pitch * DEG) < 2 ? 'để ngang' : est.pitch > 0 ? `ngẩng lên ${Math.round(est.pitch * DEG)}°` : `chúc xuống ${Math.round(-est.pitch * DEG)}°`}.`);
   } else {
@@ -134,7 +129,6 @@ export function refObjectives(est) {
     o.push({ id: 'refEye', text: 'Mắt mẫu ở đúng chỗ như ảnh gốc (lệch ≤ 6% khung)', max: 0.06 });
     o.push({ id: 'refSize', text: `Cỡ khung như ảnh gốc (khung ${FRAMING_TXT[est.framing]})` });
     o.push({ id: 'refBlur', text: est.N <= 2.8 ? 'Xóa phông mạnh như ảnh gốc' : 'Độ nét hậu cảnh giống ảnh gốc' });
-    o.push({ id: 'refPose', text: 'Dáng mẫu giống ảnh gốc (từ 75% trở lên)', min: 75 });
   } else if (est.hy != null) o.push({ id: 'refHorizon', text: `Đường chân trời ở khoảng ${Math.round(est.hy * 100)}% chiều cao như ảnh gốc`, max: 0.05 });
   o.push({ id: 'refTone', text: 'Độ sáng và tông màu giống ảnh gốc' });
   o.push({ id: 'refLike', text: 'Giống ảnh gốc từ 70% trở lên', min: 70 });
@@ -250,90 +244,6 @@ export function paintOut(img, est, maxW = 2048) {
   return full;
 }
 
-// How alike two poses are: limb directions compared segment by segment (keypoints in the reference's frame).
-const SEGS = [[5, 7], [7, 9], [6, 8], [8, 10], [11, 13], [13, 15], [12, 14], [14, 16], [5, 6], [11, 12], ['sh', 'hip'], [1, 2]];
-export function poseLike(a, b, aspect) {
-  if (!a || !b) return null;
-  const ok = (k, i) => i === 'sh' ? ok(k, 5) && ok(k, 6) : i === 'hip' ? ok(k, 11) && ok(k, 12) : k[i]?.score > 0.3;
-  const P = (k, i) => i === 'sh' ? { x: (k[5].x + k[6].x) / 2, y: (k[5].y + k[6].y) / 2 } : i === 'hip' ? { x: (k[11].x + k[12].x) / 2, y: (k[11].y + k[12].y) / 2 } : k[i];
-  let s = 0, n = 0;
-  for (const [i, j] of SEGS) {
-    if (!ok(a, i) || !ok(a, j) || !ok(b, i) || !ok(b, j)) continue;
-    const pa = P(a, i), qa = P(a, j), pb = P(b, i), qb = P(b, j);
-    const d = Math.atan2(qa.y - pa.y, (qa.x - pa.x) * aspect) - Math.atan2(qb.y - pb.y, (qb.x - pb.x) * aspect);
-    const ad = Math.abs(Math.atan2(Math.sin(d), Math.cos(d)));
-    s += Math.max(0, 1 - ad / (Math.PI / 2)); n++;
-  }
-  return n >= 4 ? Math.round(s / n * 100) : null;
-}
-
-// ------------------------------------------------------------------ what the person is wearing
-// Median colours of body regions laid out by the keypoints, compared with the face's skin and the background
-// beside the body: sleeve length, dress or top + skirt or trousers, hem length, denim.
-export function readOutfit(img, kps, headFrac) {
-  const c = drawToCanvas(img, 360, 360), W = c.width, H = c.height;
-  const d = c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, W, H).data;
-  const ok = (i) => kps[i]?.score > 0.3 && kps[i].x > 0 && kps[i].x < 1 && kps[i].y > 0 && kps[i].y < 1;
-  const P = (i) => ({ x: kps[i].x * W, y: kps[i].y * H });
-  const lerpP = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
-  const hp = headFrac * H;
-  // median colour of a small disc
-  const med = (p, r) => {
-    if (!p) return null;
-    const rs = [], gs = [], bs = [];
-    for (let y = Math.max(0, Math.round(p.y - r)); y <= Math.min(H - 1, Math.round(p.y + r)); y++) for (let x = Math.max(0, Math.round(p.x - r)); x <= Math.min(W - 1, Math.round(p.x + r)); x++) {
-      if ((x - p.x) ** 2 + (y - p.y) ** 2 > r * r) continue;
-      const i = (y * W + x) * 4; rs.push(d[i]); gs.push(d[i + 1]); bs.push(d[i + 2]);
-    }
-    if (rs.length < 3) return null;
-    const m = (a) => a.sort((u, v) => u - v)[a.length >> 1];
-    return [m(rs), m(gs), m(bs)];
-  };
-  const dist = (a, b) => { if (!a || !b) return 999; const r = (a[0] + b[0]) / 2; return Math.sqrt((2 + r / 256) * (a[0] - b[0]) ** 2 + 4 * (a[1] - b[1]) ** 2 + (2 + (255 - r) / 256) * (a[2] - b[2]) ** 2); };
-  const same = (a, b) => dist(a, b) < 75;
-  const both = (i, j, t, r) => [ok(i) && ok(j) ? med(lerpP(P(i), P(j), t), r) : null];
-  const avg = (cs) => { cs = cs.filter(Boolean); return cs.length ? [0, 1, 2].map(k => Math.round(cs.reduce((s, c) => s + c[k], 0) / cs.length)) : null; };
-  const eye = ok(1) && ok(2) ? lerpP(P(1), P(2), 0.5) : ok(0) ? P(0) : null;
-  const skin = eye ? med({ x: eye.x, y: eye.y + hp * 0.28 }, hp * 0.08) : null;
-  const shM = ok(5) && ok(6) ? lerpP(P(5), P(6), 0.5) : null, hipM = ok(11) && ok(12) ? lerpP(P(11), P(12), 0.5) : null;
-  const top = shM ? med(hipM ? lerpP(shM, hipM, 0.4) : { x: shM.x, y: shM.y + hp * 0.9 }, hp * 0.22) : null;
-  // along each limb, nudged away from the body's midline so a hanging arm is not sampled on the torso
-  const mid = shM ? shM.x : W / 2;
-  const limb = (i, j, t, r) => { if (!ok(i) || !ok(j)) return null; const p = lerpP(P(i), P(j), t); p.x += Math.sign(p.x - mid) * hp * 0.05; return med(p, r); };
-  const upper = avg([limb(5, 7, 0.5, hp * 0.05), limb(6, 8, 0.5, hp * 0.05)]);
-  const fore = avg([limb(7, 9, 0.5, hp * 0.045), limb(8, 10, 0.5, hp * 0.045)]);
-  const nearNeck = shM && eye ? med(lerpP(shM, { x: shM.x, y: eye.y }, -0.25), hp * 0.08) : null; // just below the collarbone line
-  const thigh = avg([...both(11, 13, 0.4, hp * 0.1), ...both(12, 14, 0.4, hp * 0.1)]);
-  const knee = avg([...both(11, 13, 0.92, hp * 0.07), ...both(12, 14, 0.92, hp * 0.07)]);
-  const shin = avg([...both(13, 15, 0.55, hp * 0.07), ...both(14, 16, 0.55, hp * 0.07)]);
-  const gap = ok(13) && ok(14) && hipM ? med(lerpP(hipM, lerpP(P(13), P(14), 0.5), 0.75), hp * 0.07) : null;
-  const bg = hipM ? avg([med({ x: hipM.x - hp * 2.6, y: hipM.y }, hp * 0.2), med({ x: hipM.x + hp * 2.6, y: hipM.y }, hp * 0.2)]) : null;
-  // skin: close to the face's colour, or inside the usual YCbCr skin range (arms in sun or shade differ from the face)
-  const ycc = (c) => { const [r, g, b] = c, y = 0.299 * r + 0.587 * g + 0.114 * b, cb = 128 - 0.1687 * r - 0.3313 * g + 0.5 * b, cr = 128 + 0.5 * r - 0.4187 * g - 0.0813 * b; return y > 40 && cb > 77 && cb < 132 && cr > 132 && cr < 180; };
-  const isSkin = (c) => !!c && ((skin && dist(c, skin) < 70) || ycc(c));
-  const o = { neck: 'round', sleeve: 0.26, bottom: 'pants', len: 'ankle', dress: false, denim: false };
-  // sleeves: skin on the upper arm means sleeveless; fabric down the forearm means long sleeves
-  if (upper) { if (isSkin(upper)) o.sleeve = 0; else if (fore && !isSkin(fore) && same(fore, upper)) o.sleeve = 1; }
-  if (o.sleeve === 0) o.neck = isSkin(nearNeck) ? 'tube' : 'round';
-  let bottomC = thigh;
-  if (thigh && top && same(thigh, top) && !isSkin(thigh)) o.dress = true;
-  // fabric across the gap between the legs: a skirt or dress; background or skin there: trousers or shorts
-  const skirtish = gap && thigh && same(gap, thigh) && !(bg && same(gap, bg) && !same(thigh, bg));
-  if (o.dress || skirtish) o.bottom = 'skirt';
-  const fabricAt = (c) => c && !isSkin(c) && (!bg || !same(c, bg) || same(c, bottomC));
-  if (o.bottom === 'skirt') o.len = fabricAt(shin) && same(shin, bottomC) ? 'ankle' : fabricAt(knee) && same(knee, bottomC) ? 'midi' : thigh && isSkin(knee) ? 'mini' : 'knee';
-  else { o.len = fabricAt(shin) && (!bottomC || same(shin, bottomC)) ? 'ankle' : 'shorts'; if (o.len === 'shorts') o.bottom = 'shorts'; }
-  if (!thigh) { o.bottom = 'pants'; bottomC = [44, 44, 50]; }
-  const hex = (c) => '#' + c.map(v => v.toString(16).padStart(2, '0')).join('');
-  const c1 = top || [235, 235, 235], c2 = o.dress ? c1 : bottomC || [44, 44, 50];
-  o.denim = !o.dress && c2[2] > c2[0] + 18 && c2[2] > 70 && c2[2] < 200 && o.bottom !== 'skirt';
-  const words = [o.sleeve === 0 ? (o.neck === 'tube' ? 'áo cúp ngực' : 'áo sát nách') : o.sleeve === 1 ? 'áo tay dài' : 'áo tay ngắn',
-    o.dress ? `váy liền ${{ mini: 'ngắn', knee: 'ngang gối', midi: 'quá gối', ankle: 'dài' }[o.len]}` : o.bottom === 'skirt' ? `chân váy ${{ mini: 'ngắn', knee: 'ngang gối', midi: 'quá gối', ankle: 'dài' }[o.len]}` : o.bottom === 'shorts' ? 'quần short' : o.denim ? 'quần jean' : 'quần dài'];
-  // hair: the darkest of a few samples above the forehead
-  let hair = null;
-  if (eye) for (const [dx, dy] of [[0, -0.34], [-0.22, -0.26], [0.22, -0.26], [0, -0.42]]) { const c = med({ x: eye.x + dx * hp, y: eye.y + dy * hp }, hp * 0.07); if (c && !isSkin(c) && (!hair || c[0] + c[1] + c[2] < hair[0] + hair[1] + hair[2])) hair = c; }
-  return { id: 'custom', custom: o, colors: [hex(c1), hex(c2)], hair: hair ? hex(hair) : null, hat: 'none', text: o.dress ? words[1] + (o.sleeve === 1 ? ' tay dài' : o.sleeve === 0 ? ' không tay' : ' tay ngắn') : words.join(' + ') };
-}
 
 // ------------------------------------------------------------------ guessing the place, for building a 3D map
 // Without a vision model (playing locally) the place is read from colour and structure outside the person:
@@ -414,7 +324,21 @@ const GROUND_TXT = { grass: 'cỏ', sand: 'cát', stone: 'đá', tiles: 'gạch 
 const TIME_TXT = { day: 'ban ngày', golden: 'giờ vàng', overcast: 'trời râm', night: 'ban đêm', indoor: 'trong nhà' };
 export function describeMap(spec) {
   return [
-    `Khung cảnh: ${PLACE_TXT[spec.place] || spec.place}, ${TIME_TXT[spec.time] || spec.time}, nền ${GROUND_TXT[spec.ground?.type] || spec.ground?.type}${spec.by ? ` (${spec.by === 'claude' ? 'Claude nhìn ảnh' : 'máy tự đoán'})` : ''}`,
+    `Khung cảnh: ${PLACE_TXT[spec.place] || spec.place}, ${TIME_TXT[spec.time] || spec.time}, nền ${GROUND_TXT[spec.ground?.type] || spec.ground?.type}${spec.by ? ` (${spec.by === 'claude' ? 'Claude nhìn ảnh' : spec.by === 'CLIP' ? 'CLIP nhận dạng trên máy' : 'máy tự đoán theo màu'})` : ''}`,
     spec.elements?.length ? `Dựng thêm: ${spec.elements.map(e => `${EL_TXT[e.kind] || e.kind} ${WHERE_TXT[e.where] || ''}`.trim()).join(', ')}` : 'Không thấy vật thể nổi bật quanh mẫu',
   ];
+}
+
+// The camera worked out again for another eye height (a seated person's eyes are about a metre up, not 1.48 m).
+export function reframe(est, eyeH) {
+  if (!est.person) return est;
+  const tanV = est.tanV, D = est.D;
+  let h = eyeH;
+  if (est.hy != null) h = clamp(eyeH - (est.hy - est.eye.y) * (HEAD / est.headFrac), 0.3, 2);
+  const k = EYE_H.map((e, i) => [Math.abs(e - h), i]).sort((a, b) => a[0] - b[0])[0][1];
+  const el = Math.asin(clamp((eyeH - EYE_H[k]) / D, -0.95, 0.95));
+  const pitch = el - Math.atan((0.5 - est.eye.y) * 2 * tanV), Dh = D * Math.cos(el);
+  Object.assign(est, { hEst: h, k, pitch, spot: [Math.sin(est.az) * Dh, -Math.cos(est.az) * Dh], eyeH });
+  est.lines = describe(est);
+  return est;
 }

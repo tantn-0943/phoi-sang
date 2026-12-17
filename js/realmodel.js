@@ -108,6 +108,9 @@ const LIMB_KEYS = [['upperArm', 'foreArm'], ['foreArm', 'hand'], ['thigh', 'shin
 
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _m = new THREE.Matrix4();
 
+// renderer used to look at the face when fitting eyelids (set once by main.js)
+let lidRenderer = null;
+export function setLidRenderer(r) { lidRenderer = r; }
 export class RealCharacter {
   constructor(def, gltf) {
     this.def = def;
@@ -244,11 +247,14 @@ export class RealCharacter {
     }
     this.limbs(rootQ, setWorld, true);
     this.limbs(rootQ, setWorld, false);
-    this.solver.solve(this.driver.pose, this.driver.k ?? 1, { seatH: this.driver.seatH, walking: this.driver.walking });
+    this.solver.solve(this.driver.pose, this.driver.k ?? 1, { seatH: this.driver.seatH, walking: this.driver.walking, props: this.props, ground: this.groundAt });
     for (const p of this.props || []) this.solver.placeProp(p);
+    if (this.drape) this.drape(this);
     // face: blink, smile and gaze through the ARKit shapes
-    const ex = this.driver.pose?.expr;
-    const blink = ex?.eyes === 'closed' || (t % 4.3) < 0.12 ? 1 : 0;
+    const ex = this.driver.pose?.expr, mode = this.eyesMode || 'auto';
+    const closed = mode === 'closed' || (mode === 'auto' && ex?.eyes === 'closed');
+    const blink = closed || (t % 4.3) < 0.12 ? 1 : 0;
+    if (!this.hasBlink) this.eyelids(closed);
     this.morph('AK_09_EyeBlinkLeft', blink); this.morph('AK_10_EyeBlinkRight', blink);
     const sm = ex?.smile ?? (this.driver.smile ? 0.4 : 0);
     this.morph('AK_44_MouthSmileLeft', sm); this.morph('AK_45_MouthSmileRight', sm);
@@ -301,6 +307,156 @@ export class RealCharacter {
     };
   }
   meshes() { const out = []; this.avatar.traverse(o => { if (o.isMesh) out.push(o); }); return out; }
+  get hasBlink() { return this.morphMeshes.some(m => m.morphTargetDictionary?.AK_09_EyeBlinkLeft !== undefined); }
+  // Models without eyelid shapes (Grab3D): a closed lid is a thin skin-coloured shell laid over each eye, carried
+  // by the head bone. Its texture atlas is in scattered pieces, so everything is done on the surface itself: rays
+  // from in front of the face find the skin, the iris is the darkest spot near the estimated eye point, and the lid
+  // takes its colour from the skin just above and below the eye, with a curved lash line along its lower edge.
+  eyelids(closed) {
+    if (!!closed === !!this.lidsOn) return;
+    if (closed && this.lids === undefined) this.lids = this.buildLids();
+    if (!this.lids) return;
+    this.lids.visible = !!closed;
+    this.lidsOn = !!closed;
+  }
+  buildLids() {
+    try {
+      const hb = this.bones[this.B('head')]; if (!hb || !this.faceLocal) return null;
+      let mesh = null; this.avatar.traverse(o => { if (o.isSkinnedMesh && !o.userData.garment && o.material?.map && (!mesh || o.geometry.attributes.position.count > mesh.geometry.attributes.position.count)) mesh = o; });
+      if (!mesh) return null;
+      const P = (k) => hb.localToWorld(this.faceLocal[k].clone());
+      const eL = P('eyeL'), eR = P('eyeR'), mid = eL.clone().add(eR).multiplyScalar(0.5), chin = P('chin');
+      // the face points sit at fixed fractions of the head (eyes 0.51 up / 0.45 forward, nose 0.34 / 0.51, chin
+      // 0.02 / 0.36): solve those for the head's forward direction
+      const right = eR.clone().sub(eL).normalize();
+      const fwd = P('nose').sub(chin).multiplyScalar(0.49).addScaledVector(mid.clone().sub(chin), -0.32); fwd.addScaledVector(right, -fwd.dot(right)).normalize();
+      const up = new THREE.Vector3().crossVectors(fwd, right).normalize(); if (up.dot(mid.clone().sub(chin)) < 0) up.negate();
+      // a right-handed frame (x across, y up, z out of the face) shared by the eye render and the lid
+      right.crossVectors(up, fwd).normalize();
+      // the skin around the eyes, posed as it is now
+      const g = mesh.geometry, pos = g.attributes.position, uvA = g.attributes.uv, idx = g.index; if (!idx || !uvA) return null;
+      mesh.updateMatrixWorld(true);
+      const near = new Map(), v = new THREE.Vector3();
+      for (let i = 0; i < pos.count; i++) { mesh.getVertexPosition(i, v); v.applyMatrix4(mesh.matrixWorld); if (v.distanceToSquared(mid) < 0.09 * 0.09) near.set(i, v.clone()); }
+      const tris = []; for (let t = 0; t < idx.count; t += 3) { const a = idx.getX(t), b = idx.getX(t + 1), c = idx.getX(t + 2); if (near.has(a) && near.has(b) && near.has(c)) tris.push([a, b, c]); }
+      if (!lidRenderer) return null;
+      const ray = new THREE.Ray(), hp = new THREE.Vector3();
+      // the skin point straight behind p (along the face's forward axis)
+      const cast = (p) => {
+        ray.set(p.clone().addScaledVector(fwd, 0.05), fwd.clone().negate());
+        let best = null;
+        for (const [a, b, c] of tris) {
+          const A = near.get(a), B = near.get(b), C = near.get(c);
+          if (!ray.intersectTriangle(A, B, C, false, hp)) continue;
+          const d = hp.distanceTo(ray.origin); if (best && d >= best.d) continue;
+          best = { d, p: hp.clone() };
+        }
+        return best;
+      };
+      // the face seen straight on around an eye, unlit, as linear RGB: 0.25 mm a pixel, x along right, y along up
+      const MM = 0.25, X0 = -38, X1 = 38, Y0 = -30, Y1 = 16, PW = (X1 - X0) / MM, PH = (Y1 - Y0) / MM;
+      const rt = new THREE.WebGLRenderTarget(PW, PH), buf = new Uint8Array(PW * PH * 4);
+      const basic = new THREE.MeshBasicMaterial({ map: mesh.material.map, side: THREE.DoubleSide });
+      const look = (e0) => {
+        const cam = new THREE.OrthographicCamera(X0 / 1000, X1 / 1000, Y1 / 1000, Y0 / 1000, 0.01, 0.4);
+        cam.position.copy(e0).addScaledVector(fwd, 0.2); cam.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(right, up, fwd)); cam.updateMatrixWorld(true);
+        const R = lidRenderer, keep = { t: R.getRenderTarget(), c: R.getClearColor(new THREE.Color()), a: R.getClearAlpha(), m: mesh.material, auto: R.shadowMap.autoUpdate };
+        mesh.material = basic; R.shadowMap.autoUpdate = false;
+        R.setRenderTarget(rt); R.setClearColor(0x000000, 0); R.clear(); R.render(mesh, cam);
+        R.readRenderTargetPixels(rt, 0, 0, PW, PH, buf);
+        R.setRenderTarget(keep.t); R.setClearColor(keep.c, keep.a); mesh.material = keep.m; R.shadowMap.autoUpdate = keep.auto;
+        return (x, y) => { const px = Math.round((x - X0) / MM), py = Math.round((y - Y0) / MM); if (px < 0 || py < 0 || px >= PW || py >= PH) return null; const o = (py * PW + px) * 4; return buf[o + 3] > 200 ? [buf[o], buf[o + 1], buf[o + 2]] : null; };
+      };
+      const at = (e, x, y) => e.clone().addScaledVector(right, x / 1000).addScaledVector(up, y / 1000); // millimetres
+      const group = new THREE.Group(); group.visible = false;
+      // soft-edged and drawn after the skin, never fighting it for depth
+      const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide });
+      const col = new THREE.Color();
+      for (const e0 of [eL, eR]) {
+        // the eye opening: a band of rows holding both white of the eye and dark iris or lashes (a brow is dark only),
+        // searched ±36 mm across and from 28 mm below to 14 mm above the estimate (the estimate can be well off);
+        // skin is the typical colour of the whole window
+        const seen = look(e0), all = [];
+        for (let y = -28; y <= 14; y += 0.5) for (let x = -36; x <= 36; x += 0.5) { const c = seen(x, y); if (c) all.push([x, y, c]); }
+        if (all.length < 100) continue;
+        const lum = (c) => c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11, med = (k) => all.map(a => a[2][k]).sort((p, q) => p - q)[all.length >> 1];
+        const sk = [med(0), med(1), med(2)], skL = lum(sk);
+        // the white of the eye spans the opening from corner to corner (lash lines and liner wings are dark, a brow is
+        // dark only): cluster the white samples across. The iris cuts the white in two, so neighbouring clusters at
+        // the same height with dark between them are one eye. Take the eye nearest the estimate (the other eye may be
+        // in view) and its extent; the height comes from white and dark samples over that span
+        const cls = (c) => { const L = lum(c), mx = Math.max(...c), sat = mx - Math.min(...c); return L > skL * 1.04 && sat < 0.36 * mx ? 'w' : L < skL * 0.6 ? 'd' : ''; };
+        const wh = all.filter(a => cls(a[2]) === 'w').sort((p, q) => p[0] - q[0]); if (wh.length < 10) continue;
+        const groups = [[wh[0]]]; for (let i = 1; i < wh.length; i++) { if (wh[i][0] - wh[i - 1][0] > 4) groups.push([]); groups[groups.length - 1].push(wh[i]); }
+        const pct = (arr, f) => arr[Math.min(arr.length - 1, Math.floor(arr.length * f))];
+        const medY = (gr) => pct(gr.map(a => a[1]).sort((p, q) => p - q), 0.5);
+        const big = [];
+        for (const gr of groups.filter(gr => gr.length >= 8)) {
+          const prev = big[big.length - 1], pe = prev && Math.max(...prev.map(a => a[0])), gs = Math.min(...gr.map(a => a[0]));
+          if (prev && gs - pe < 16 && Math.abs(medY(prev) - medY(gr)) < 4) {
+            const wy = (medY(prev) + medY(gr)) / 2, cols = new Set(all.filter(a => a[0] > pe && a[0] < gs && Math.abs(a[1] - wy) < 3 && cls(a[2]) === 'd').map(a => a[0]));
+            if (cols.size >= (gs - pe) / 0.5 * 0.6) { prev.push(...gr); continue; }
+          }
+          big.push(gr);
+        }
+        if (!big.length) continue;
+        const gx = (gr) => gr.reduce((s, a) => s + a[0], 0) / gr.length, grp = big.sort((p, q) => Math.abs(gx(p)) - Math.abs(gx(q)))[0];
+        const gxs = grp.map(a => a[0]).sort((p, q) => p - q), gys = grp.map(a => a[1]).sort((p, q) => p - q);
+        let x0 = pct(gxs, 0.02) - 1, x1 = pct(gxs, 0.98) + 1; const wy = pct(gys, 0.5);
+        const span = all.filter(a => a[0] >= x0 && a[0] <= x1 && Math.abs(a[1] - wy) < 7 && cls(a[2])).map(a => a[1]).sort((p, q) => p - q);
+        const y0 = pct(span, 0.05), y1 = pct(span, 0.95);
+        // the white in the shade of a corner is dimmer and pinker, still paler than the skin: follow it out (up to 4 mm)
+        const skS = (Math.max(...sk) - Math.min(...sk)) / Math.max(...sk), pale = (c) => c && lum(c) > skL * 0.75 && (Math.max(...c) - Math.min(...c)) / Math.max(...c) < skS * 0.9;
+        const paleAt = (x) => { for (let y = y0; y <= y1; y += 0.5) if (pale(seen(x, y))) return true; return false; };
+        for (let k = 0; k < 8 && paleAt(x0 - 0.5); k++) x0 -= 0.5;
+        for (let k = 0; k < 8 && paleAt(x1 + 0.5); k++) x1 += 0.5;
+        const cxm = (x0 + x1) / 2, cym = (y0 + y1) / 2;
+        const e = at(e0, cxm, cym), shot = (x, y) => seen(cxm + x, cym + y), RX = Math.min(17, Math.max(11, (x1 - x0) / 2 + 1.8)), hh = Math.min(7, Math.max(3.5, (y1 - y0) / 2 + 1.2));
+        // the closed lid covers the whole opening: from below its lower edge to the crease above, corners rounded;
+        // the lash line runs a little below the middle, curving down (corners higher)
+        const ell = (x) => Math.sqrt(Math.max(0, 1 - (x / (RX + 0.3)) ** 2));
+        const bot = (x) => -(hh + 1.5) * ell(x), top = (x) => (hh + 2.5) * ell(x), lash = (x) => -hh * 0.3 + hh * 0.55 * (x / RX) ** 2;
+        const skinAt = (x, y) => shot(x, y);
+        const NX = 24, NY = 12, verts = [], cols = [], ids = [];
+        for (let i = 0; i <= NX; i++) {
+          const x = -RX + 2 * RX * i / NX, above = skinAt(x, top(x) + 2.5) || sk, below = skinAt(x * 0.85, bot(x) - 3) || sk;
+          for (let j = 0; j <= NY; j++) {
+            const y = bot(x) + (top(x) - bot(x)) * j / NY, h = cast(at(e, x, y));
+            const p = (h ? h.p : at(e, x, y)).addScaledVector(fwd, 0.0011 + 0.0018 * ell(x) * Math.max(0, 1 - Math.abs(y) / (hh + 2)));
+            verts.push(p);
+            // skin from above over the lid, from below under the lash line, a little shadow just above the lashes,
+            // faded out at the rim
+            const k = j / NY, upper = y > lash(x), src = upper ? above : below, near = Math.abs(y - lash(x)) / (hh + 2);
+            const shade = upper ? 0.88 + 0.12 * Math.min(1, near * 2.2) : 0.95;
+            // the skin's own material reads a little darker than its bare texture: match it
+            const rgb = [0, 1, 2].map(c => (src[c] * 0.75 + sk[c] * 0.25) * shade * 0.9 / 255);
+            col.setRGB(rgb[0], rgb[1], rgb[2]); // the render target holds linear colour already
+            const rim = Math.min(1, Math.min(k, 1 - k) * NY / 2.2, (RX - Math.abs(x)) / 2.2);
+            cols.push(col.r, col.g, col.b, Math.max(0, rim));
+          }
+        }
+        for (let i = 0; i < NX; i++) for (let j = 0; j < NY; j++) { const a = i * (NY + 1) + j, b = a + NY + 1; ids.push(a, b, a + 1, a + 1, b, b + 1); }
+        // the lashes: a dark ribbon 1.2 mm wide along the lash line, a little proud of the lid
+        const base = verts.length;
+        for (let i = 0; i <= NX; i++) {
+          const x = -RX + 2 * RX * i / NX;
+          for (const dy of [-0.7, 0.5]) { const h = cast(at(e, x, lash(x) + dy)); verts.push((h ? h.p : at(e, x, lash(x) + dy)).addScaledVector(fwd, 0.0016 + 0.0018 * ell(x) * Math.max(0, 1 - Math.abs(lash(x)) / (hh + 2)))); col.setRGB(0.012, 0.008, 0.007); cols.push(col.r, col.g, col.b, Math.min(1, (RX - Math.abs(x)) / 3 + 0.2)); }
+        }
+        for (let i = 0; i < NX; i++) { const a = base + i * 2; ids.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(verts.flatMap(p => hb.worldToLocal(p.clone()).toArray()), 3));
+        geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 4)); geo.setIndex(ids); geo.computeVertexNormals();
+        // drawn after the photo layers on the skin (outfits.js faceDecal: face 2, hair 1): the hair layer colours the
+        // model's dark iris and lashes and would paint an open eye back over the closed lid
+        const m = new THREE.Mesh(geo, mat); m.castShadow = false; m.receiveShadow = true; m.raycast = () => {}; m.renderOrder = 3; group.add(m);
+      }
+      rt.dispose(); basic.dispose();
+      if (!group.children.length) return null;
+      hb.add(group);
+      return group;
+    } catch (e) { console.warn('eyelids', e); return null; }
+  }
+
   // the tailor works over the clothed body mesh (outfits.js); nothing can be hidden, garments go on top
   wardrobe() {
     if (this._W) return this._W;

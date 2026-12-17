@@ -158,13 +158,15 @@ export class VRMCharacter {
       this.driver.j[from].getWorldQuaternion(_q);
       setWorld(b, _q.multiply(_q2.copy(this.driverLimbQ[from]).invert()).multiply(this.limbQ0[bn]).clone());
     }
-    this.solver.solve(this.driver.pose, this.driver.k ?? 1, { seatH: this.driver.seatH, walking: this.driver.walking });
+    this.solver.solve(this.driver.pose, this.driver.k ?? 1, { seatH: this.driver.seatH, walking: this.driver.walking, props: this.props, ground: this.groundAt });
     for (const p of this.props || []) this.solver.placeProp(p);
+    if (this.drape) this.drape(this);
     // expressions and gaze
     const em = this.vrm.expressionManager;
     if (em) {
       const ex = this.driver.pose?.expr;
-      em.setValue('blink', ex?.eyes === 'closed' ? 1 : (t % 4.3) < 0.12 ? 1 : 0);
+      const mode = this.eyesMode || 'auto';
+      em.setValue('blink', mode === 'closed' || (mode === 'auto' && ex?.eyes === 'closed') ? 1 : (t % 4.3) < 0.12 ? 1 : 0);
       em.setValue('happy', ex?.smile ?? (this.driver.smile ? 0.35 : 0));
       em.setValue('relaxed', this.driver.smile ? 0 : 0.15);
     }

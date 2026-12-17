@@ -463,7 +463,7 @@ export class Character {
       this.root.updateMatrixWorld(true);
     }
     this.k = k;
-    if (this.solver && this.solve !== false) { this.solver.solve(this.pose, k, { seatH: this.seatH, walking: this.walking }); for (const p of this.props || []) this.solver.placeProp(p); }
+    if (this.solver && this.solve !== false) { this.solver.solve(this.pose, k, { seatH: this.seatH, walking: this.walking, props: this.props, ground: this.groundAt }); for (const p of this.props || []) this.solver.placeProp(p); if (this.drape) this.drape(this); }
     // eyes
     for (const e of this.eyes) {
       if (this.gaze === 'camera' && camPos) {
@@ -471,7 +471,7 @@ export class Character {
         const lp = tmpV.copy(camPos).applyMatrix4(inv);
         e.g.rotation.set(clamp(-Math.atan2(lp.y - e.g.position.y, lp.z), -0.35, 0.35), clamp(Math.atan2(lp.x - e.g.position.x, lp.z), -0.5, 0.5), 0);
       } else e.g.rotation.set(0.1, this.gaze === 'away' ? 0.45 : 0, 0);
-      const blink = this.pose?.expr?.eyes === 'closed' || (t % 4.3) < 0.12;
+      const mode = this.eyesMode || 'auto', blink = mode === 'closed' || (mode === 'auto' && this.pose?.expr?.eyes === 'closed') || (t % 4.3) < 0.12;
       e.lid.rotation.x = blink ? 1.25 : -0.25;
       e.lash.visible = !blink;
     }

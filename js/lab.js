@@ -11,6 +11,7 @@ let tab = 'aesthetic';
 const $ = (id) => document.getElementById(id);
 const topName = (t) => ({ tshirt: 'áo thun', shirt: 'sơ mi', jacket: 'áo khoác', dress: 'đầm', aodai: 'áo dài', tank: 'áo ba lỗ' }[t] || t);
 
+import { auditTab } from './audit.js';
 export function initLab(ctx) {
   C = ctx;
   $('lab-tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) openLab(b.dataset.tab); });
@@ -20,7 +21,7 @@ export function openLab(t) {
   for (const b of $('lab-tabs').querySelectorAll('[data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === tab));
   const body = $('lab-body'); body.replaceChildren();
   preview.detach();
-  ({ aesthetic: () => learnerTab('aesthetic'), landscape: () => learnerTab('landscape'), avatar: avatarTab, pose: poseTab, library: libraryTab, tips: tipsTab })[tab]();
+  ({ aesthetic: () => learnerTab('aesthetic'), landscape: () => learnerTab('landscape'), avatar: avatarTab, pose: poseTab, library: libraryTab, tips: tipsTab, audit: () => auditTab(body, C) })[tab]();
 }
 
 // ------------------------------------------------------------------ 3D preview (own renderer)

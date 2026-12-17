@@ -132,9 +132,20 @@ export function measureBody(rig) {
       P.bands = { up, e1, e2, BH, map: out };
     }
     if (part === 'handL' || part === 'handR') {
-      const bb = new THREE.Box3(); for (const { p } of use) bb.expandByPoint(local(part, p));
-      const sz = bb.getSize(new THREE.Vector3());
-      P.half = Math.max(0.008 * sc, Math.min(sz.x, sz.y, sz.z) * 0.5 * B[part].s); // metres
+      // half the hand's thickness: its narrowest extent over many directions (a box in the bone's axes overstates
+      // a hand lying across them)
+      const pts = use.map(({ p }) => local(part, p)), d = new THREE.Vector3();
+      let thin = Infinity;
+      for (let i = 0; i < 160; i++) {
+        const y = 1 - (i + 0.5) / 160, r = Math.sqrt(1 - y * y), a = i * 2.39996; d.set(Math.cos(a) * r, y, Math.sin(a) * r);
+        let mn = Infinity, mx = -Infinity; for (const q of pts) { const t = q.dot(d); if (t < mn) mn = t; if (t > mx) mx = t; }
+        thin = Math.min(thin, mx - mn);
+      }
+      P.half = Math.max(0.008 * sc, thin * 0.5 * B[part].s); // metres
+      // how far the hand reaches past its centre on the palm side: what touches first when the palm is laid on
+      // something (the fingertips of a hand whose fingers are curled in the mesh and cannot bend)
+      const pl = body.palm[part.slice(-1)];
+      if (pl) { let r = 0; for (const q of P.samples) r = Math.max(r, q.clone().sub(P.center).dot(pl)); P.palmReach = r * B[part].s; }
     }
   }
 
@@ -234,6 +245,28 @@ export class PoseSolver {
       if (!a || !b) return null;
       return { p: a.p.clone().lerp(b.p, 0.45), n: a.n.clone().add(b.n).normalize() };
     }
+    // the edge of a prop resting on the lap (an open book), for the hand on that side
+    // a page being turned: the spot near its free edge where the hand holds it, and the side the hand is on
+    if (spec === 'book:turn') {
+      const p = this.props?.find(q => q.at && q.obj.userData.turn); if (!p) return null;
+      const T = p.obj.userData.turn; p.obj.updateMatrixWorld(true);
+      return { p: T.tip.clone().applyMatrix4(p.obj.matrixWorld), n: T.dir.clone().transformDirection(p.obj.matrixWorld) };
+    }
+    if (spec === 'book:L' || spec === 'book:R') {
+      const p = this.props?.find(q => q.at && q.obj.userData.edge); if (!p) return null;
+      const s = spec.endsWith('L') ? 1 : -1, e = p.obj.userData.edge;
+      p.obj.updateMatrixWorld(true);
+      return { p: new THREE.Vector3(s * e, 0.004 * this.sc, 0).applyMatrix4(p.obj.matrixWorld), n: new THREE.Vector3(s, 0, 0).transformDirection(p.obj.matrixWorld) };
+    }
+    // under one cover of the lap book, in from its outer edge (book:under:R:in:f, in in metres, f from the lower
+    // edge −0.5 to the upper +0.5): where a hand holds the book up from below, palm against the cover
+    if (spec.startsWith('book:under:')) {
+      const p = this.props?.find(q => q.at && q.obj.userData.edge); if (!p) return null;
+      const [, , side, inX, f] = parts, s = side === 'L' ? 1 : -1, cover = p.obj.children[s === 1 ? 0 : 1];
+      const e = p.obj.userData.edge, H = p.obj.userData.pageH; if (!cover || !H) return null;
+      cover.updateMatrixWorld(true);
+      return { p: new THREE.Vector3(s * (e - (+inX || 0.03) * this.sc), -0.006 * this.sc, (+f || 0) * H).applyMatrix4(cover.matrixWorld), n: new THREE.Vector3(0, -1, 0).transformDirection(cover.matrixWorld) };
+    }
     if (spec === 'knees') {
       const a = this.limbSurface('shinL', 0.14, 'front'), b = this.limbSurface('shinR', 0.14, 'front');
       if (!a || !b) return null;
@@ -318,10 +351,13 @@ export class PoseSolver {
       rotateWorld(this.bone(up), _q.setFromAxisAngle(axis.normalize(), Math.min(0.5, Math.atan2(worst.d * 1.1, L))).clone());
     }
   }
-  armPen(s, avoid) {
+  armPen(s, avoid, clear) {
     const lo = 'foreArm' + s, hd = 'hand' + s; const r = (this.body.parts[lo]?.radius || 0.03 * this.sc) * 0.8;
     const el = wpos(this.bone(lo), new THREE.Vector3()), wr = wpos(this.bone(hd), new THREE.Vector3());
-    let sum = 0; for (const [pt, m] of [[el, r], [el.clone().lerp(wr, 0.33), r], [el.clone().lerp(wr, 0.66), r]]) sum += Math.max(0, this.torsoDepth(pt, m).d);
+    const pts = [[el, r], [el.clone().lerp(wr, 0.33), r], [el.clone().lerp(wr, 0.66), r]];
+    // a hand reaching for something away from the body (a book on the lap) keeps its wrist and itself out of it too
+    if (clear) pts.push([wr, r * 0.85], [this.handPoint(s), (this.body.parts[hd]?.palmReach || r) * 0.8]);
+    let sum = 0; for (const [pt, m] of pts) sum += Math.max(0, this.torsoDepth(pt, m).d);
     if (avoid) {
       // keep this forearm in front of the other one instead of through it
       const o1 = wpos(this.bone('foreArm' + avoid), new THREE.Vector3()), o2 = wpos(this.bone('hand' + avoid), new THREE.Vector3());
@@ -356,6 +392,20 @@ export class PoseSolver {
     rotateWorld(sh, q);
     ua.getWorldQuaternion(_q2); rotateWorld(ua, keep.multiply(_q2.invert()));
   }
+  // a prop on the lap (built with x to the model's left, y up out of its face, z away from the body): over the thighs
+  // near the knees, lifted a little and tipped up toward the face like a book being read
+  placeLapProp(p) {
+    const f = p.along ?? 0.7, a = this.limbSurface('thighL', f, 'up'), b = this.limbSurface('thighR', f, 'up'); if (!a || !b) return;
+    const left = this.rootDir(new THREE.Vector3(1, 0, 0)), fwd = new THREE.Vector3().crossVectors(left, UP).normalize();
+    const tilt = (p.tilt ?? 38) * Math.PI / 180;
+    const y = UP.clone().multiplyScalar(Math.cos(tilt)).addScaledVector(fwd, -Math.sin(tilt)), z = new THREE.Vector3().crossVectors(left, y);
+    const c = a.p.clone().add(b.p).multiplyScalar(0.5).addScaledVector(UP, (p.lift ?? 0.09) * this.sc).addScaledVector(fwd, -0.02 * this.sc);
+    const world = new THREE.Matrix4().makeBasis(left, y, z).setPosition(c);
+    const root = this.rig.root; root.updateMatrixWorld(true);
+    root.matrixWorld.clone().invert().multiply(world).decompose(p.obj.position, p.obj.quaternion, _a);
+    p.obj.scale.setScalar(1 / root.matrixWorld.getMaxScaleOnAxis());
+    p.obj.updateMatrixWorld(true);
+  }
   // place a hand-held prop (built with y along its stems/spine and z away from the palm) in the model root's frame
   placeProp(p) {
     const s = p.hand, hb = this.bone('hand' + s), pl = this.body.palm?.[s]; if (!hb || !pl) return;
@@ -388,21 +438,26 @@ export class PoseSolver {
     if (ang > lim) q.slerpQuaternions(new THREE.Quaternion(), q, lim / ang);
     rotateWorld(hb, q);
   }
-  reach(s, target, k, avoid, palmWant, mode) {
+  reach(s, target, k, avoid, palmWant, mode, elbowDir, clear) {
     const up = 'upperArm' + s, lo = 'foreArm' + s, hd = 'hand' + s;
     const P = this.body.parts[hd]; const hb = this.bone(hd);
     const fkHand = this.handPoint(s, mode);
     const goal = fkHand.lerp(target, k);
     const sh = wpos(this.bone(up), new THREE.Vector3());
-    const elbow0 = wpos(this.bone(lo), new THREE.Vector3());
+    const elbow0 = elbowDir ? sh.clone().add(this.rootDir(new THREE.Vector3(...elbowDir).normalize()).multiplyScalar(0.3 * this.sc)) : wpos(this.bone(lo), new THREE.Vector3());
     const save = [this.bone(up).quaternion.clone(), this.bone(lo).quaternion.clone(), hb.quaternion.clone()];
     const restore = () => { this.bone(up).quaternion.copy(save[0]); this.bone(lo).quaternion.copy(save[1]); hb.quaternion.copy(save[2]); this.bone(up).updateMatrixWorld(true); };
     const solveWith = (pole) => {
       restore();
-      for (let it = 0; it < 4; it++) {
+      // the hand turns with the forearm, so its contact point moves after every solve: repeat until it holds still
+      // (a long hand on a sharply bent arm, reaching close to the body, needs many more passes than a straight one)
+      for (let it = 0; it < 14; it++) {
         const hc = this.handPoint(s, mode);
-        const wrist = wpos(hb, new THREE.Vector3());
+        if (it >= 2 && hc.distanceTo(goal) < 0.002) break;
+        const wrist = wpos(hb, new THREE.Vector3()), hq = hb.getWorldQuaternion(new THREE.Quaternion());
         this.twoBone(up, lo, hd, goal.clone().sub(hc.sub(wrist)), pole);
+        // the hand keeps its world orientation through the arm solve, so the contact point lands where it was aimed
+        hb.parent.getWorldQuaternion(_q).invert(); hb.quaternion.copy(_q.multiply(hq)); hb.updateMatrixWorld(true);
         // lay the palm on the surface, then let the next pass re-reach with the turned hand
         if (palmWant && it < 2) { hb.quaternion.copy(save[2]); hb.updateMatrixWorld(true); this.orientHand(s, palmWant, k); }
       }
@@ -413,11 +468,17 @@ export class PoseSolver {
     for (const ang of [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9, 1.2, -1.2]) {
       const pole = elbow0.clone().sub(sh).applyAxisAngle(axis, ang).add(sh);
       solveWith(pole);
-      const pen = this.armPen(s, avoid);
+      const pen = this.armPen(s, avoid, clear);
       if (!best || pen < best.pen - 1e-4) best = { pen, ang, pole };
       if (pen < 0.002) break;
     }
     if (best.ang !== 0 || best.pen >= 0.002) solveWith(best.pole);
+  }
+  // what a foot rests on (steps below a seat on stairs): the higher of the ground under the ankle and under the toes
+  groundUnder(s, floorY, ground) {
+    const a = wpos(this.bone('foot' + s), new THREE.Vector3()), t = a.clone().addScaledVector(this.rootDir(new THREE.Vector3(0, 0, 1)), 0.12 * this.sc);
+    const g = Math.max(ground(a.x, a.z), ground(t.x, t.z));
+    return isFinite(g) && Math.abs(g - floorY) < 0.8 ? g : floorY;
   }
   plantFoot(s, floorY, k) {
     const th = 'thigh' + s, sh = 'shin' + s, ft = 'foot' + s;
@@ -451,20 +512,24 @@ export class PoseSolver {
     // 2. shoulders follow raised or reaching arms; feet stay on the floor (sitting: always; standing: when close)
     if (!opts.walking) { this.shrug('L'); this.shrug('R'); }
     if (!opts.walking && !pose?.air) for (const s of ['L', 'R']) {
-      if (sit) this.plantFoot(s, floorY, k);
+      if (sit) this.plantFoot(s, opts.ground ? this.groundUnder(s, floorY, opts.ground) : floorY, k);
       else { const gap = this.lowest(['foot' + s]) - floorY; if (gap > 0.004 && gap < 0.07 * this.sc) this.plantFoot(s, floorY, 1); }
     }
-    // 3. hands onto their contacts, free arms out of the torso
+    // 3. props resting on the lap, then hands onto their contacts, free arms out of the torso
+    this.props = opts.props || [];
+    for (const p of this.props) if (p.at === 'lap') this.placeLapProp(p);
     const busy = new Set();
     if (!opts.walking) for (const c of pose?.contacts || []) {
       const L = this.landmark(c.at); if (!L) continue;
       const P = this.body.parts['hand' + c.hand];
-      const tgt = L.p.addScaledVector(L.n, (P?.half || 0.012 * this.sc) * (c.gap ?? 1));
+      // palm laid on the surface: the hand's centre stands off by what reaches past it on the palm side
+      const off = !c.palm && P?.palmReach ? P.palmReach + 0.002 * this.sc : (P?.half || 0.012 * this.sc);
+      const tgt = L.p.addScaledVector(L.n, off * (c.gap ?? 1));
       if (c.off) tgt.add(this.rootDir(new THREE.Vector3(...c.off).multiplyScalar(this.sc)));
       // the palm faces the surface it touches unless the pose says otherwise (palm up under the chin)
       const palmWant = c.palm ? this.rootDir(new THREE.Vector3(...c.palm)).normalize() : L.n.clone().negate();
       this.grip(c.hand, RELAXED + ((c.grip ?? 0.3) - RELAXED) * k);
-      this.reach(c.hand, tgt, k, c.avoid, palmWant, c.with);
+      this.reach(c.hand, tgt, k, c.avoid, palmWant, c.with, c.elbow, this.torsoDepth(tgt, off).d < 0);
       busy.add(c.hand);
     }
     for (const s of ['L', 'R']) if (!busy.has(s)) this.clearArm(s);

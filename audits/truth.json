@@ -1,0 +1,69 @@
+{
+ "version": 1,
+ "note": "Đáp án duyệt dáng và trang phục, ghi theo góp ý trong chat. Khóa là SHA-1 của file ảnh gốc; ảnh không nằm trong repo.",
+ "photos": [
+  {
+   "sha1": "b8d54465b25f87fb3b7d0ec3d4941690487859b0",
+   "name": "ảnh 2: áo dài hồng, ngồi bậc thang, giỏ hoa ly",
+   "status": "bạn đã sửa trong chat: cầm sách, bỏ giỏ hoa, áo dài cổ điển, mấn hồng; ngồi không khoanh chân, đầu cúi ít hơn, màu ấm hơn; chân duỗi ra như mẫu, tay trái lật sách",
+   "at": "2026-12-17T13:25:00+07:00",
+   "fields": {
+    "posture": "ngồi trên bậc hoặc ghế",
+    "seat": "bậc thang",
+    "torso": "thẳng",
+    "head": "hơi cúi",
+    "facing": "nghiêng 3/4 sang trái",
+    "gaze": "nhìn xuống",
+    "armL": "lật trang sách",
+    "armR": "cầm đồ",
+    "legs": "duỗi xuống các bậc dưới (không gập vuông góc), chân gần máy duỗi dài hơn",
+    "kind": "áo dài",
+    "sleeve": "dài",
+    "length": "chạm đất",
+    "neck": "cổ cao",
+    "pattern": "hoa",
+    "color1": "#ed8794",
+    "headwear": "khăn vấn, mấn (vòng khăn tròn)",
+    "hairColor": "#1c1b16",
+    "hairLength": "búi",
+    "extras": "cầm sách đọc trên đùi; bông tai",
+    "headwearColor": "#f2b8c8",
+    "kindStyle": "cổ điển"
+   },
+   "notes": "Mẫu cúi đọc sách cầm trên đùi. Không dựng giỏ hoa. Áo dài cổ điển Việt Nam; trên đầu là mấn (vòng khăn tròn) màu hồng.",
+   "scene": {
+    "remove": [
+     "pots",
+     "flowers"
+    ],
+    "layout": "stairs-wall",
+    "reading": [
+     "Mẫu ngồi trên bậc đá granite xám, bàn chân đặt xuống bậc dưới; cầu thang đi xuống về phía trước mặt mẫu (bên trái ảnh), các bậc cao hơn lên dần bên phải.",
+     "Ngay sau lưng là tường đá rửa màu be, cao khoảng 2,2 m, trên đỉnh là dải gạch đỏ.",
+     "Góc trên bên trái: dải gạch đỏ chạy chéo xuống, phía trên có mảng khảm sành sứ xanh trắng trong khung gạch đỏ.",
+     "Trên đỉnh tường: cây xanh và lan can màu nâu đỏ phía bên phải.",
+     "Nắng chiều ấm chiếu từ phía trước bên trái, xuyên qua lá nên bóng lá loang lổ trên tường và người mẫu.",
+     "Ảnh khung dọc, máy đứng thấp hơn bậc mẫu ngồi, gần ngang tầm mắt mẫu."
+    ],
+    "seatStep": 4,
+    "stairsColor": "#8f8d88",
+    "wall": {
+     "style": "pebble",
+     "color": "#c9b394",
+     "height": 2.2,
+     "coping": "#b4523a"
+    },
+    "mosaic": "left",
+    "above": "trees",
+    "dapple": true,
+    "sun": {
+     "az": -2.3,
+     "el": 40
+    },
+    "frame": "portrait"
+   },
+   "pose": "a2-doc-sach",
+   "outfit": "a2-aodai-hong"
+  }
+ ]
+}

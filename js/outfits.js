@@ -1,22 +1,14 @@
-// Wardrobe: outfits taken from Vietnamese photo-posing guides (Bách Hóa Xanh "45+ cách tạo dáng chụp ảnh"):
-// white áo dài with nón lá, puff-sleeve and slip dresses, sweater with a pleated skirt, crop top with jeans,
-// school uniform, denim jacket with a skirt, a long-sleeved floral maxi dress. Garments are tailored onto the
-// model's own skeleton so they follow every pose: tops, sleeves and trousers are shells grown from the body
-// skin, skirts and áo dài panels are tubes skinned to the hips and thighs. Hats and hand props are rigid.
+// Wardrobe: the model's own clothes, plus outfits built one reviewed photo at a time (photolib.js). Garments are
+// tailored onto the model's own skeleton so they follow every pose: tops, sleeves and trousers are shells grown
+// from the body skin, skirts and áo dài panels are tubes skinned to the hips and thighs. Hats and props are rigid.
 import * as THREE from 'three';
+import { PHOTO_OUTFITS } from './photolib.js';
 
 export const OUTFITS = [
   { id: 'goc', name: 'Đồ gốc của mẫu', desc: 'Trang phục đi kèm mẫu', swatch: [] },
-  { id: 'aodai', name: 'Áo dài', desc: 'Áo dài cổ cao, quần lụa ống rộng; hợp nón lá, bó hoa', colors: ['#f6f3ec', '#f6f3ec'], hat: 'nonla' },
-  { id: 'vayphong', name: 'Váy trắng tay phồng', desc: 'Cổ vuông, tay phồng, dáng ngắn', colors: ['#fbfaf6', '#fbfaf6'] },
-  { id: 'vayhaiday', name: 'Váy hai dây', desc: 'Váy cúp ngực dài qua gối, màu cam đất', colors: ['#ef8a62', '#ef8a62'] },
-  { id: 'lenxeply', name: 'Áo len + chân váy xếp ly', desc: 'Áo len trắng, chân váy xếp ly dài', colors: ['#efe9df', '#1f2026'] },
-  { id: 'cropjeans', name: 'Áo trễ vai + quần jean', desc: 'Áo croptop trễ vai, quần jean ống suông', colors: ['#f8f6f1', '#7f9cc0'] },
-  { id: 'dongphuc', name: 'Đồng phục học sinh', desc: 'Sơ mi trắng, cà vạt, chân váy xếp ly', colors: ['#ffffff', '#202840'] },
-  { id: 'jeanvay', name: 'Áo khoác jean + chân váy', desc: 'Áo phông trắng, khoác jean, chân váy ngắn', colors: ['#6d8fbd', '#c9d3e6'] },
-  { id: 'vayhoa', name: 'Váy hoa dài tay', desc: 'Váy maxi hoa nhí, tay dài', colors: ['#2a2622', '#e9a24a'] },
+  ...PHOTO_OUTFITS,
 ];
-export const HATS = { none: 'Không đội', nonla: 'Nón lá', straw: 'Mũ cói', flower: 'Hoa cài tóc' };
+export const HATS = { none: 'Không đội', khanvan: 'Khăn vấn (mấn)' };
 
 // ------------------------------------------------------------------ fabric textures
 const texCache = new Map();
@@ -42,12 +34,16 @@ function fabric(kind, c1, c2) {
       g.fillStyle = '#f2cf5b'; g.beginPath(); g.arc(x, y, r * 0.28, 0, 7); g.fill();
       g.strokeStyle = 'rgba(90,120,70,0.6)'; g.beginPath(); g.arc(x + r * 1.4, y + r, r * 0.7, 0, 1.6); g.stroke();
     }
-  } else if (kind === 'straw') {
-    for (let y = 0; y < S; y += 6) for (let x = 0; x < S; x += 6) { g.fillStyle = css(A, ((x + y) / 6) % 2 ? 0.9 : 1.06); g.fillRect(x, y, 6, 6); }
-    for (let i = 0; i < 900; i++) { g.fillStyle = `rgba(80,50,10,${rnd() * 0.12})`; g.fillRect(rnd() * S, rnd() * S, 3, 1); }
-  } else if (kind === 'nonla') {
-    for (let r = 0; r < S; r += 9) { g.strokeStyle = 'rgba(110,80,30,0.35)'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(0, r); g.lineTo(S, r); g.stroke(); }
-    for (let x = 0; x < S; x += 4) { g.fillStyle = `rgba(255,250,230,${0.04 + rnd() * 0.08})`; g.fillRect(x, 0, 2, S); }
+  } else if (kind === 'jacquard') {
+    // silk with flowers woven in the same colour: a faint sheen and slightly lighter blossoms and leaves
+    for (let i = 0; i < 1400; i++) { g.fillStyle = `rgba(255,255,255,${rnd() * 0.05})`; g.fillRect(rnd() * S, rnd() * S, 1 + rnd() * 3, 1); }
+    for (let i = 0; i < 16; i++) {
+      const x = rnd() * S, y = rnd() * S, r = 7 + rnd() * 6;
+      g.fillStyle = css(B, 1); g.globalAlpha = 0.55;
+      for (let k = 0; k < 5; k++) { const a = k / 5 * Math.PI * 2 + rnd(); g.beginPath(); g.ellipse(x + Math.cos(a) * r * 0.55, y + Math.sin(a) * r * 0.55, r * 0.45, r * 0.3, a, 0, 7); g.fill(); }
+      g.beginPath(); g.ellipse(x + r * 1.5, y + r * 0.8, r * 0.5, r * 0.2, 0.6, 0, 7); g.fill();
+      g.globalAlpha = 1;
+    }
   } else {
     // plain weave with a faint thread texture
     for (let i = 0; i < 1600; i++) { g.fillStyle = `rgba(${rnd() < 0.5 ? '255,255,255' : '0,0,0'},${rnd() * 0.05})`; g.fillRect(rnd() * S, rnd() * S, 1 + rnd() * 3, 1); }
@@ -216,6 +212,173 @@ function skinned(R, geo, mat, doubleSided) {
   return m;
 }
 
+// Áo dài panels on a seated model, as cloth. Each panel is a grid of particles hanging from its own skinned top
+// row at the waist (Verlet integration, gravity, stretch/shear/bend constraints). It collides with the legs and
+// hips (capsules from the posed skeleton) and rests on whatever is under it: the scene's groundAt (set on the
+// model) plus the seat. A new pose lays the panel out roughly (the front over the lap, down the shins and on down
+// the steps; the back spread out back and to the side over the steps) and lets it settle; after that a couple of
+// steps a frame keep it hanging as the body breathes.
+const UPV = new THREE.Vector3(0, 1, 0);
+function drapePanels(model, panels, total) {
+  const COLS = 17, ROWS = 30, N = COLS * ROWS, DY = total / (ROWS - 1);
+  const mk = (src) => {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 3), 3));
+    const uv = new Float32Array(N * 2), idx = [];
+    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) { uv[(r * COLS + c) * 2] = c / (COLS - 1) * 2.5; uv[(r * COLS + c) * 2 + 1] = r / (ROWS - 1) * total / 0.12; }
+    for (let r = 0; r < ROWS - 1; r++) for (let c = 0; c < COLS - 1; c++) { const a = r * COLS + c, b = a + 1, d = a + COLS, e = d + 1; idx.push(a, d, b, b, d, e); }
+    geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setIndex(idx);
+    const m = new THREE.Mesh(geo, src.material); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.raycast = () => {}; m.visible = false; m.userData.garment = true;
+    model.root.add(m); return m;
+  };
+  const front = mk(panels[0]), back = mk(panels[1]);
+  const top = (mesh) => { const out = [], v = new THREE.Vector3(); for (let c = 0; c < COLS; c++) { mesh.getVertexPosition(c, v); out.push(v.clone().applyMatrix4(mesh.matrixWorld)); } return out; };
+  const len = (path) => { let s = 0; for (let i = 1; i < path.length; i++) s += path[i].distanceTo(path[i - 1]); return s; };
+  // carry on from the end of a path along dir: fall onto what is below, climb a riser, else slide along the surface
+  const march = (path, dir, ground, st) => {
+    let cur = path[path.length - 1].clone(), s = len(path);
+    for (let guard = 0; s < total + st && guard < 500; guard++) {
+      const here = ground(cur.x, cur.z), ahead = cur.clone().addScaledVector(dir, st), g = ground(ahead.x, ahead.z);
+      if (solid && solid(ahead.x, ahead.z)) { dir = dir.clone().addScaledVector(dir, -1).add(new THREE.Vector3(-dir.z, 0, dir.x)).normalize(); continue; }
+      // climb a riser in front until on top of it; fall when clear of everything below; else move on, a step
+      // past an edge first, then down
+      let nxt;
+      if (g > cur.y + 0.004) nxt = cur.clone().setY(Math.min(g, cur.y + st));
+      else if (cur.y > Math.max(here, g) + st * 0.6) nxt = cur.clone().setY(Math.max(here, g, cur.y - st));
+      else nxt = ahead.setY(Math.max(g, Math.min(cur.y, here)));
+      s += nxt.distanceTo(cur); path.push(nxt); cur = nxt;
+    }
+  };
+  const sample = (path, t) => { let s = 0; for (let i = 1; i < path.length; i++) { const d = path[i].distanceTo(path[i - 1]); if (s + d >= t || i === path.length - 1) { const k = d > 1e-6 ? Math.min(1, (t - s) / d) : 0; return { p: path[i - 1].clone().lerp(path[i], k), T: path[i].clone().sub(path[i - 1]).normalize() }; } s += d; } return { p: path[0].clone(), T: new THREE.Vector3(0, -1, 0) }; };
+  // a first guess of the panel's shape along a path: each row a straight line across, turning with the path
+  const layout = (row0, path, across0, widen, ground, turn = true) => {
+    const P = new Float32Array(N * 3), w0 = row0[0].distanceTo(row0[COLS - 1]); let A = across0.clone();
+    for (let r = 0; r < ROWS; r++) {
+      const { p, T } = sample(path, r * DY), Th = new THREE.Vector3(T.x, 0, T.z);
+      if (turn && Th.lengthSq() > 0.25) { const a = new THREE.Vector3().crossVectors(UPV, Th).normalize(); A = a.dot(A) < 0 ? a.negate() : a; }
+      const w = w0 + widen * r / (ROWS - 1);
+      for (let c = 0; c < COLS; c++) {
+        const v = r === 0 ? row0[c] : p.clone().addScaledVector(A, (c / (COLS - 1) * 2 - 1) * w / 2);
+        if (r) v.y = Math.max(v.y, ground(v.x, v.z) + 0.006);
+        P.set([v.x, v.y, v.z], (r * COLS + c) * 3);
+      }
+    }
+    return P;
+  };
+  // ---- cloth
+  const cloth = (widen, shear) => ({ p: null, q: null, cons: null, widen, shear, key: '' });
+  const C = [cloth(0.16, 0.6), cloth(0.26, 0.15)];
+  const constraints = (cl, w0, sc) => {
+    const cons = [], id = (r, c) => r * COLS + c, wAt = (r) => (w0 + cl.widen * sc * r / (ROWS - 1)) / (COLS - 1);
+    const add = (a, b, L, k) => cons.push(a, b, L, k);
+    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+      const h = wAt(r);
+      if (c + 1 < COLS) add(id(r, c), id(r, c + 1), h, 1);
+      if (r + 1 < ROWS) add(id(r, c), id(r + 1, c), DY, 1);
+      if (r + 1 < ROWS && c + 1 < COLS) { add(id(r, c), id(r + 1, c + 1), Math.hypot(h, DY), cl.shear); add(id(r, c + 1), id(r + 1, c), Math.hypot(h, DY), cl.shear); }
+      if (c + 2 < COLS) add(id(r, c), id(r, c + 2), 2 * h, 0.12);
+      if (r + 2 < ROWS) add(id(r, c), id(r + 2, c), 2 * DY, 0.12);
+    }
+    return Float32Array.from(cons);
+  };
+  const G = 9.8 / 3600, _a = new THREE.Vector3(), _b = new THREE.Vector3();
+  let solid = null;
+  const step = (cl, row0, caps, ground, iters) => {
+    const p = cl.p, q = cl.q, s0 = p.slice(), touch = cl.touch ||= new Uint8Array(N);
+    for (let i = COLS; i < N; i++) { const o = i * 3; for (let k = 0; k < 3; k++) { const v = p[o + k], d = (v - q[o + k]) * 0.97; q[o + k] = v; p[o + k] = v + d; } p[o + 1] -= G; }
+    for (let it = 0; it < iters; it++) {
+      const cs = cl.cons;
+      for (let j = 0; j < cs.length; j += 4) {
+        const a = cs[j] * 3, b = cs[j + 1] * 3, L = cs[j + 2], k = cs[j + 3];
+        const dx = p[b] - p[a], dy = p[b + 1] - p[a + 1], dz = p[b + 2] - p[a + 2], d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-9;
+        const wa = a < COLS * 3 ? 0 : 1, wb = b < COLS * 3 ? 0 : 1, wsum = wa + wb; if (!wsum) continue;
+        const f = (d - L) / d * k / wsum;
+        p[a] += dx * f * wa; p[a + 1] += dy * f * wa; p[a + 2] += dz * f * wa;
+        p[b] -= dx * f * wb; p[b + 1] -= dy * f * wb; p[b + 2] -= dz * f * wb;
+      }
+      for (let i = COLS; i < N; i++) {
+        const o = i * 3; _a.set(p[o], p[o + 1], p[o + 2]);
+        // out of the legs and hips
+        for (const cp of caps) {
+          _b.subVectors(_a, cp.a); const t = THREE.MathUtils.clamp(_b.dot(cp.d) / cp.l2, 0, 1);
+          _b.copy(cp.a).addScaledVector(cp.d, t); const ex = _a.x - _b.x, ey = _a.y - _b.y, ez = _a.z - _b.z, dd = Math.sqrt(ex * ex + ey * ey + ez * ez);
+          if (dd < cp.r && dd > 1e-6) { const s = cp.r / dd; _a.set(_b.x + ex * s, _b.y + ey * s, _b.z + ez * s); }
+        }
+        // on top of the ground, steps and seat, held there by friction
+        const g = ground(_a.x, _a.z) + 0.005;
+        if (_a.y <= g) { _a.y = g; touch[i] = 1; } else if (_a.y > g + 0.01) touch[i] = 0;
+        if (solid && solid(_a.x, _a.z)) { _a.x = s0[o]; _a.z = s0[o + 2]; }
+        p[o] = _a.x; p[o + 1] = _a.y; p[o + 2] = _a.z;
+      }
+    }
+    // silk lying on stone does not slide: a particle on the ground keeps most of where it was
+    for (let i = COLS; i < N; i++) if (touch[i]) { const o = i * 3; p[o] = s0[o] + (p[o] - s0[o]) * 0.12; p[o + 2] = s0[o + 2] + (p[o + 2] - s0[o + 2]) * 0.12; q[o] = p[o]; q[o + 2] = p[o + 2]; }
+    for (let c = 0; c < COLS; c++) { p.set([row0[c].x, row0[c].y, row0[c].z], c * 3); q.set([row0[c].x, row0[c].y, row0[c].z], c * 3); }
+  };
+  const show = (mesh, P) => {
+    const pos = mesh.geometry.attributes.position, inv = mesh.parent.matrixWorld.clone().invert(), v = new THREE.Vector3();
+    for (let i = 0; i < N; i++) { v.set(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]).applyMatrix4(inv); pos.setXYZ(i, v.x, v.y, v.z); }
+    pos.needsUpdate = true; mesh.geometry.computeVertexNormals(); mesh.geometry.computeBoundingSphere();
+  };
+  const update = (m) => {
+    const drv = m.driver || m, S = m.solver, seated = !!(drv.pose?.seat && drv.seatH != null && S);
+    for (const p of panels) p.visible = !seated;
+    front.visible = back.visible = seated;
+    if (!seated) { C[0].key = C[1].key = ''; return; }
+    const sc = S.sc, root = S.rig.root; root.updateMatrixWorld(true);
+    const floorY = root.getWorldPosition(new THREE.Vector3()).y, seatY = floorY + drv.seatH;
+    const left = S.rootDir(new THREE.Vector3(1, 0, 0)); left.y = 0; left.normalize();
+    const fwd = new THREE.Vector3().crossVectors(left, UPV).normalize();
+    const W = (n) => S.bone(n).getWorldPosition(new THREE.Vector3());
+    const pelvis = W('hips');
+    solid = m.solidAt || null;
+    const ground = (x, z) => {
+      let g = m.groundAt ? m.groundAt(x, z) : floorY;
+      const dx = x - pelvis.x, dz = z - pelvis.z, along = dx * fwd.x + dz * fwd.z, across = dx * left.x + dz * left.z;
+      if (along > -0.32 * sc && along < 0.1 * sc && Math.abs(across) < 0.3 * sc) g = Math.max(g, seatY);
+      return Math.max(g, floorY);
+    };
+    // the legs and hips as capsules, a little fuller than the body for the trousers under the panels
+    const P = S.body.parts, caps = [];
+    const cap = (a, b, r) => { const d = b.clone().sub(a); caps.push({ a, d, l2: Math.max(d.lengthSq(), 1e-8), r }); };
+    for (const s of ['L', 'R']) {
+      cap(W('thigh' + s), W('shin' + s), (P['thigh' + s]?.radius || 0.07 * sc) + 0.018 * sc);
+      cap(W('shin' + s), W('foot' + s), (P['shin' + s]?.radius || 0.045 * sc) + 0.016 * sc);
+    }
+    const hl = W('thighL'), hr = W('thighR');
+    cap(hl.clone().addScaledVector(fwd, -0.03 * sc), hr.clone().addScaledVector(fwd, -0.03 * sc), 0.12 * sc);
+    const rp = root.getWorldPosition(new THREE.Vector3()), key = [drv.pose?.id, drv.seatH, rp.x.toFixed(2), rp.y.toFixed(2), rp.z.toFixed(2), root.rotation.y.toFixed(2)].join();
+    const st = 0.02 * sc;
+    // front: waist → along the tops of the thighs → over the knees → down the shins → on down the steps
+    const tf = top(panels[0]);
+    if (C[0].key !== key) {
+      const pf = [tf[(COLS - 1) / 2]];
+      for (const f of [0.15, 0.4, 0.65, 0.88, 1.0]) { const a = S.limbSurface('thighL', f, 'up'), b = S.limbSurface('thighR', f, 'up'); if (a && b) pf.push(a.p.clone().add(b.p).multiplyScalar(0.5).addScaledVector(UPV, 0.03 * sc)); }
+      pf.push(pf[pf.length - 1].clone().addScaledVector(fwd, 0.05 * sc).addScaledVector(UPV, -0.035 * sc));
+      for (const f of [0.25, 0.55, 0.85]) { const a = S.limbSurface('shinL', f, 'front'), b = S.limbSurface('shinR', f, 'front'); if (a && b) { const q = a.p.clone().add(b.p).multiplyScalar(0.5).addScaledVector(fwd, 0.05 * sc); if (q.y < pf[pf.length - 1].y) pf.push(q); } }
+      march(pf, fwd, ground, st);
+      C[0].p = layout(tf, pf, left, C[0].widen * sc, ground); C[0].q = C[0].p.slice(); C[0].touch = null; C[0].cons = constraints(C[0], tf[0].distanceTo(tf[COLS - 1]), sc);
+    }
+    // back: waist → round the seat of the hips → onto the seat → spread out back and to her left, up over the
+    // steps there (lying on them, never through them or through a wall)
+    const tb = top(panels[1]);
+    if (C[1].key !== key) {
+      const b0 = tb[(COLS - 1) / 2], pb = [b0];
+      pb.push(b0.clone().addScaledVector(fwd, -0.06 * sc).setY(THREE.MathUtils.lerp(b0.y, seatY, 0.6)));
+      pb.push(b0.clone().addScaledVector(fwd, -0.07 * sc).setY(seatY + 0.008));
+      march(pb, fwd.clone().negate().add(left).normalize(), ground, st);
+      C[1].p = layout(tb, pb, left.clone().negate(), C[1].widen * sc, ground, false); C[1].q = C[1].p.slice(); C[1].touch = null; C[1].cons = constraints(C[1], tb[0].distanceTo(tb[COLS - 1]), sc);
+    }
+    // a new pose settles at once; after that the cloth just keeps up
+    for (const [cl, row0] of [[C[0], tf], [C[1], tb]]) {
+      const n = cl.key === key ? 2 : 160;
+      for (let i = 0; i < n; i++) step(cl, row0, caps, ground, 8);
+      cl.key = key;
+    }
+    show(front, C[0].p); show(back, C[1].p);
+  };
+  return { front, back, update };
+}
 // ------------------------------------------------------------------ materials
 function materialFor(R, tex, { rough = 0.85 } = {}) {
   return (doubleSided) => {
@@ -245,6 +408,7 @@ export function dressModel(model, spec) {
   setHat(model, spec?.hat ?? 'none');
 }
 function clearGarments(model) {
+  model.drape = null;
   for (const m of model.garments || []) { m.parent?.remove(m); m.geometry.dispose(); (Array.isArray(m.material) ? m.material : [m.material]).forEach(x => x.dispose()); }
   model.garments = [];
   const W = model.wardrobe?.(); if (W) for (const h of W.hide) h.visible = true;
@@ -252,8 +416,8 @@ function clearGarments(model) {
 function dressSkinned(model, R, id, spec) {
   if (id === 'goc') return;
   // 'custom': pieces chosen from what the person in a reference photo wears (recreate.js readOutfit)
-  const def = id === 'custom' ? { colors: spec.colors } : OUTFITS.find(o => o.id === id); if (!def) return;
-  const [c1, c2] = spec?.colors || def.colors;
+  const def = id === 'custom' ? { colors: spec.colors } : OUTFITS.find(o => o.id === id) || (id === 'aodai' ? { build: 'aodai', colors: spec?.colors || ['#eeeeee', '#eeeeee'] } : null); if (!def) return;
+  const [c1, c2] = spec?.colors || def.colors, cloth = def.fabric || 'plain';
   const L = landmarks(R), sc = L.sc, add = (m) => { if (m) model.garments.push(m); };
   const over = R.hide.length ? 0 : 0.006; // no clothes to hide: cover the ones that are there
   const TORSO = ['chest', 'spine', 'hips', 'neck', 'shoulderL', 'shoulderR'], ARMS = ['upperArmL', 'upperArmR', 'foreArmL', 'foreArmR'];
@@ -282,37 +446,19 @@ function dressSkinned(model, R, id, spec) {
   const hideTop = () => W.filter(h => h.userData.slot === 'top').forEach(h => (h.visible = false));
   const hideBottom = () => W.filter(h => h.userData.slot === 'bottom').forEach(h => (h.visible = false));
   const knee = L.kneeY, mini = L.crotchY - 0.13 * sc;
-  switch (id) {
+  switch (def.build || id) {
     case 'aodai': {
       hideTop(); hideBottom();
-      add(top({ neck: 'mandarin', sleeve: 1, hem: L.waistY - 0.035 * sc, thick: 0.006 }, M('plain', c1)));
-      add(pants({ hem: L.ankleY + 0.015 * sc, thick: 0.007, wide: 0.05 }, M('plain', c2)));
+      add(top({ neck: 'mandarin', sleeve: 1, hem: L.waistY - 0.035 * sc, thick: 0.006 }, M(cloth, c1, c2)));
+      add(pants({ hem: L.ankleY + 0.015 * sc, thick: 0.007, wide: 0.05 }, M('plain', def.fabric ? c1 : c2)));
       // front and back panels from the waist to the ankle, open at the sides
       const rows = skirtRows(R, L.waistY - 0.01 * sc, L.ankleY + 0.03 * sc, 0.12, { hang: true });
-      for (const [a0, a1] of [[-0.95, 0.95], [Math.PI - 0.95, Math.PI + 0.95]]) add(tube(R, rows.map(r => ({ ...r, zf: r.zf + 0.006 * sc, zb: r.zb + 0.006 * sc })), { arc: [a0, a1], seg: 16, legFrom: 0.15 }, M('plain', c1)));
+      const panels = [[-0.95, 0.95], [Math.PI - 0.95, Math.PI + 0.95]].map(([a0, a1]) => tube(R, rows.map(r => ({ ...r, zf: r.zf + 0.006 * sc, zb: r.zb + 0.006 * sc })), { arc: [a0, a1], seg: 16, legFrom: 0.15 }, M(cloth, c1, c2)));
+      panels.forEach(add);
+      // seated, the panels are laid out as cloth instead: over the lap and down from the knees, and onto the seat behind
+      const d = drapePanels(model, panels, (L.waistY - L.ankleY) * 1.02); add(d.front); add(d.back); model.drape = d.update;
       break;
     }
-    case 'vayphong': hideTop(); hideBottom(); add(safety());
-      add(top({ neck: 'square', sleeve: 0.24, hem: L.waistY - 0.04 * sc, thick: 0.006, puff: 0.03 }, M('plain', c1)));
-      add(skirt({ top: L.waistY + 0.005 * sc, hem: mini + 0.02 * sc, flare: 0.25 }, M('plain', c1))); break;
-    case 'vayhaiday': hideTop(); hideBottom(); add(safety());
-      add(top({ neck: 'tube', sleeve: 0, hem: L.waistY - 0.04 * sc, thick: 0.006 }, M('plain', c1)));
-      add(skirt({ top: L.waistY + 0.005 * sc, hem: knee - 0.1 * sc, flare: 0.45, hang: true }, M('plain', c1))); break;
-    case 'lenxeply': hideTop(); hideBottom(); add(safety());
-      add(top({ neck: 'round', sleeve: 1, hem: L.crotchY + 0.06 * sc, thick: 0.016 }, M('knit', c1)));
-      add(skirt({ top: L.waistY - 0.03 * sc, hem: knee - 0.16 * sc, flare: 0.3, pleats: 30, hang: true }, M('plain', c2))); break;
-    case 'cropjeans': hideTop(); hideBottom();
-      add(top({ neck: 'off', band: [0.1, 0.32], hem: L.waistY + 0.07 * sc, thick: 0.007, puff: 0.022 }, M('plain', c1)));
-      add(pants({ hem: L.ankleY + 0.02 * sc, thick: 0.008, wide: 0.022 }, M('denim', c2))); break;
-    case 'dongphuc': hideTop(); hideBottom(); add(safety());
-      add(top({ neck: 'round', sleeve: 0.26, hem: L.waistY - 0.04 * sc, thick: 0.007 }, M('plain', c1)));
-      add(shell(R, ['neck', 'chest'], (p) => p.y > L.neck.y - 0.03 * sc && p.y < L.neck.y + 0.025 * sc, 0.013 * sc, null, M('plain', c1)));
-      add(tie(R, M('plain', c2)));
-      add(skirt({ top: L.waistY - 0.02 * sc, hem: knee - 0.12 * sc, flare: 0.3, pleats: 26, hang: true }, M('plain', c2))); break;
-    case 'jeanvay': hideTop(); hideBottom(); add(safety());
-      add(top({ neck: 'round', sleeve: 0.22, hem: L.waistY - 0.03 * sc, thick: 0.006 }, M('plain', '#f7f6f2')));
-      add(top({ neck: 'collarOpen', sleeve: 0.97, hem: L.waistY - 0.06 * sc, thick: 0.02 }, M('denim', c1)));
-      add(skirt({ top: L.waistY + 0.005 * sc, hem: mini, flare: 0.2 }, M('plain', c2))); break;
     case 'custom': {
       const o = spec.custom; hideTop(); hideBottom();
       const hemY = { mini, knee: knee - 0.04 * sc, midi: knee - 0.2 * sc, ankle: L.ankleY + 0.05 * sc }[o.len] ?? knee;
@@ -325,9 +471,6 @@ function dressSkinned(model, R, id, spec) {
       else add(pants({ hem: o.bottom === 'shorts' ? L.crotchY - 0.12 * sc : L.ankleY + 0.02 * sc, thick: 0.008, wide: o.bottom === 'shorts' ? 0.01 : 0.02 }, M(o.denim ? 'denim' : 'plain', c2)));
       break;
     }
-    case 'vayhoa': hideTop(); hideBottom(); add(safety());
-      add(top({ neck: 'round', sleeve: 1, hem: L.waistY - 0.04 * sc, thick: 0.007 }, M('floral', c1, c2)));
-      add(skirt({ top: L.waistY + 0.005 * sc, hem: L.ankleY + 0.06 * sc, flare: 0.6, hang: true }, M('floral', c1, c2))); break;
   }
 }
 // ------------------------------------------------------------------ a face from a photo
@@ -375,29 +518,13 @@ export function clearFace(model, key) {
   }
 }
 // school tie: a strip down the shirt front, skinned to the chest
-function tie(R, mat) {
-  const L = landmarks(R), sc = L.sc, src = R.skin;
-  const chestI = Math.max(0, src.skeleton.bones.indexOf(R.skinBone('chest'))), spineI = Math.max(0, src.skeleton.bones.indexOf(R.skinBone('spine')));
-  const pos = [], si = [], sw = [], uv = [], v = new THREE.Vector3(), N = 9;
-  const y0 = L.neck.y - 0.03 * sc, y1 = L.waistY + 0.03 * sc;
-  for (let k = 0; k < N; k++) {
-    const t = k / (N - 1), y = y0 + (y1 - y0) * t;
-    const e = bandExtent(R, ['chest', 'spine'], y, 0.02 * sc); const z = (e ? e.z1 : L.chest.z + 0.1 * sc) + 0.016 * sc;
-    const w = (0.018 + 0.02 * sstep(0.1, 0.9, t)) * sc;
-    for (const sx of [-1, 1]) { const b = y > L.chest.y - 0.05 * sc ? chestI : spineI; v.copy(toBind(R, new THREE.Vector3(L.hips.x + sx * w, y, z), [b], [1])); pos.push(v.x, v.y, v.z); uv.push(sx * 0.2, y / 0.12); si.push(b, 0, 0, 0); sw.push(1, 0, 0, 0); }
-  }
-  const idx = []; for (let k = 0; k < N - 1; k++) { const a = k * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
-  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4)); geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4)); geo.setIndex(idx); geo.computeVertexNormals();
-  return skinned(R, geo, mat, true);
-}
 // The procedural models already know these garments: map each outfit onto their parameters.
 function dressProcedural(model, id, spec) {
   const base = model._baseParams ||= JSON.parse(JSON.stringify(model.params));
   if (id === 'goc') { if (JSON.stringify(model.params) !== JSON.stringify(base)) model.setParams(base); return; }
-  const def = id === 'custom' ? { colors: spec.colors } : OUTFITS.find(o => o.id === id); const [c1, c2] = spec?.colors || def.colors;
+  const def = id === 'custom' ? { colors: spec.colors } : OUTFITS.find(o => o.id === id) || { build: id, colors: spec?.colors || ['#eeeeee', '#eeeeee'] }; const [c1, c2] = spec?.colors || def.colors;
   const cu = spec?.custom;
-  const T = { custom: cu && [cu.dress ? 'dress' : cu.sleeve === 0 ? 'tank' : 'tshirt', cu.dress || cu.bottom === 'skirt' ? 'skirt' : 'pants'], aodai: ['aodai', 'pants'], vayphong: ['dress', 'skirt'], vayhaiday: ['dress', 'skirt'], lenxeply: ['shirt', 'skirt'], cropjeans: ['tank', 'pants'], dongphuc: ['shirt', 'skirt'], jeanvay: ['jacket', 'skirt'], vayhoa: ['dress', 'skirt'] }[id];
+  const T = { custom: cu && [cu.dress ? 'dress' : cu.sleeve === 0 ? 'tank' : 'tshirt', cu.dress || cu.bottom === 'skirt' ? 'skirt' : 'pants'], aodai: ['aodai', 'pants'] }[def.build || id]; if (!T) return;
   const p = JSON.parse(JSON.stringify(base));
   p.top = { type: T[0], color: c1 }; p.bottom = { type: T[1], color: T[0] === 'dress' ? c1 : c2 };
   model.setParams(p);
@@ -405,7 +532,7 @@ function dressProcedural(model, id, spec) {
 
 // ------------------------------------------------------------------ hats and hand props (rigid)
 // Hats are fitted over the model's own hair: the hat sits as low as it can without any hair poking through.
-export function setHat(model, kind) {
+export function setHat(model, kind, color) {
   if (model.hat) { model.hat.parent?.remove(model.hat); model.hat = null; }
   if (!kind || kind === 'none' || !model.solver) return;
   const body = model.solver.body, B = body.B.head, head = model.solver.bone('head'), cloud = body.headCloud;
@@ -414,65 +541,67 @@ export function setHat(model, kind) {
   let topY = -Infinity; for (const p of cloud) topY = Math.max(topY, p.y);
   const rad = (p) => Math.hypot(p.x - cx, p.z - cz);
   const g = new THREE.Group(); let base = new THREE.Vector3(cx, topY, cz);
-  if (kind === 'nonla') {
-    const Rb = 0.235 * sc, h = 0.135 * sc, rAt = (dy) => Rb * (1 - dy / h) - 0.006 * sc;
-    let yb = topY - h;
-    for (; yb < topY; yb += 0.004 * sc) { let ok = true; for (const p of cloud) { const dy = p.y - yb; if (dy > 0 && rad(p) > rAt(dy)) { ok = false; break; } } if (ok) break; }
-    const prof = []; for (let i = 0; i <= 12; i++) { const t = i / 12; prof.push(new THREE.Vector2(Math.max(0.002, Rb * t * (1 + 0.04 * Math.sin(t * Math.PI))), h * (1 - t))); }
-    g.add(new THREE.Mesh(new THREE.LatheGeometry(prof, 56), new THREE.MeshStandardMaterial({ map: fabric('nonla', '#e3cf9c'), roughness: 0.9, side: THREE.DoubleSide })));
-    base.y = yb;
-  } else if (kind === 'straw') {
-    // crown wide enough for the hair near the top, brim at the crown's foot
-    const hc = 0.1 * sc; let rc = 0.095 * sc;
-    for (const p of cloud) if (p.y > topY - hc * 0.8) rc = Math.max(rc, rad(p) + 0.008 * sc);
-    rc = Math.min(rc, 0.15 * sc);
-    const mat = new THREE.MeshStandardMaterial({ map: fabric('straw', '#e4cf9e'), roughness: 0.95, side: THREE.DoubleSide });
-    const brim = new THREE.Mesh(new THREE.RingGeometry(rc * 0.98, rc + 0.14 * sc, 56, 2), mat); brim.rotation.x = -Math.PI / 2; g.add(brim);
-    const crown = new THREE.Mesh(new THREE.CylinderGeometry(rc * 0.92, rc, hc, 40, 1, false), mat); crown.position.y = hc / 2; g.add(crown);
-    const band = new THREE.Mesh(new THREE.CylinderGeometry(rc + 0.002 * sc, rc + 0.002 * sc, 0.022 * sc, 40, 1, true), new THREE.MeshStandardMaterial({ color: '#3a3a44', roughness: 0.7 })); band.position.y = 0.014 * sc; g.add(band);
-    base.y = topY + 0.012 * sc - hc;
-  } else if (kind === 'flower') {
-    // a small cluster above the right temple, on the hair surface
-    let side = null; for (const p of cloud) if (Math.abs(p.y - (topY - 0.075 * sc)) < 0.015 * sc && (!side || p.x < side.x)) side = p;
-    base = side ? side.clone() : base.add(new THREE.Vector3(-0.09 * sc, -0.07 * sc, 0));
-    const f = flower('#f39a6b', 0.03 * sc); g.add(f);
-    const f2 = flower('#f7c46a', 0.024 * sc); f2.position.set(0.004 * sc, 0.03 * sc, -0.025 * sc); g.add(f2);
-    g.rotation.z = Math.PI / 2;
+  if (kind === 'khanvan') {
+    // khăn vấn / mấn as worn in the reference: a wide padded satin band over the top of the head a little behind
+    // the hairline, running down behind the ears to the nape, the bun showing behind it. The band lies in a plane
+    // tipped about 60° back from level; the head is measured in that plane and the band made oval to fit
+    const tilt = 60 * Math.PI / 180, a = 0.012 * sc, b = 0.03 * sc;
+    let minY = Infinity; for (const p of cloud) minY = Math.min(minY, p.y);
+    const C = new THREE.Vector3(cx, (topY + minY) / 2, cz - 0.022 * sc);
+    const n = new THREE.Vector3(0, Math.cos(tilt), -Math.sin(tilt)), u = new THREE.Vector3(0, Math.sin(tilt), Math.cos(tilt));
+    let rx = 0.06 * sc, top = 0.07 * sc, bot = 0.05 * sc;
+    for (const p of cloud) { const d = p.clone().sub(C); if (Math.abs(d.dot(n)) > 0.012 * sc) continue; rx = Math.max(rx, Math.abs(d.x)); top = Math.max(top, d.dot(u)); bot = Math.max(bot, -d.dot(u)); }
+    bot = Math.min(bot, 0.1 * sc);
+    const ru = (top + bot) / 2, R0 = (rx + ru) / 2 + a;
+    const prof = []; for (let k = 0; k <= 24; k++) { const t = -Math.PI / 2 + k / 24 * Math.PI * 2; prof.push(new THREE.Vector2(R0 + Math.cos(t) * a, Math.sin(t) * b)); }
+    const band = new THREE.Mesh(new THREE.LatheGeometry(prof, 80), new THREE.MeshStandardMaterial({ map: fabric('plain', color || '#f2b8c8'), roughness: 0.42 }));
+    band.scale.set((rx + a) / R0, 1, (ru + a) / R0); g.add(band);
+    base = C.clone().addScaledVector(u, (top - bot) / 2);
+    g.rotation.x = -tilt;
   }
   g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.raycast = () => {}; } });
   // carried by the head bone: rest root space → head-local, undoing the bone's rest rotation and scale
   const holder = new THREE.Group();
   holder.position.copy(base.applyMatrix4(B.inv)); holder.quaternion.copy(B.q.clone().invert()); holder.scale.setScalar(1 / B.s);
-  if (kind !== 'flower') g.rotation.x = -0.08;
   holder.add(g); head.add(holder); model.hat = holder;
 }
-function flower(color, r) {
-  const g = new THREE.Group();
-  const pm = new THREE.MeshStandardMaterial({ color, roughness: 0.6, side: THREE.DoubleSide });
-  for (let k = 0; k < 6; k++) { const p = new THREE.Mesh(new THREE.SphereGeometry(r * 0.5, 10, 6), pm); p.scale.set(1, 0.35, 0.6); const a = k / 6 * Math.PI * 2; p.position.set(Math.cos(a) * r * 0.55, 0, Math.sin(a) * r * 0.55); p.rotation.y = -a; g.add(p); }
-  const c = new THREE.Mesh(new THREE.SphereGeometry(r * 0.28, 10, 8), new THREE.MeshStandardMaterial({ color: '#f2c94c', roughness: 0.7 })); c.position.y = r * 0.08; g.add(c);
-  return g;
-}
-// hand props for a pose: [{ hand: 'L'|'R', item: 'bouquet'|'book' }], children of the model root
+// props for a pose: [{ hand: 'L'|'R' | at: 'lap', item: 'openBook' }], children of the model root
 export function setProps(model, list) {
   for (const p of model.props || []) p.obj.parent?.remove(p.obj);
   model.props = [];
   if (!list?.length || !model.solver) return;
   const sc = model.solver.body.height / 1.65;
-  for (const it of list) { const obj = makeProp(it.item, sc); model.root.add(obj); model.props.push({ hand: it.hand, obj }); }
+  for (const it of list) { const obj = makeProp(it.item, sc, it); model.root.add(obj); model.props.push({ hand: it.hand, at: it.at, along: it.along, lift: it.lift, tilt: it.tilt, obj }); }
 }
 // hand props: built in their own frame (y = up/along the stems, z = away from the palm) and placed every frame
-export function makeProp(kind, sc) {
+export function makeProp(kind, sc, opts = {}) {
   const g = new THREE.Group(); g.userData.kind = kind;
-  if (kind === 'bouquet') {
-    const stems = new THREE.Mesh(new THREE.CylinderGeometry(0.018 * sc, 0.012 * sc, 0.2 * sc, 10), new THREE.MeshStandardMaterial({ color: '#557a3c', roughness: 0.8 })); stems.position.y = -0.06 * sc; g.add(stems);
-    const paper = new THREE.Mesh(new THREE.ConeGeometry(0.1 * sc, 0.24 * sc, 24, 1, true), new THREE.MeshStandardMaterial({ color: '#f3ece0', roughness: 0.9, side: THREE.DoubleSide })); paper.rotation.x = Math.PI; paper.position.y = 0.06 * sc; g.add(paper);
-    const cols = ['#b58ae0', '#f4f0ff', '#9b6fd0', '#f2b6d8', '#c9a6e8', '#ffffff'];
-    let s = 3; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
-    for (let i = 0; i < 26; i++) { const f = flower(cols[i % cols.length], (0.022 + rnd() * 0.01) * sc); const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd()) * 0.085 * sc; f.position.set(Math.cos(a) * r, 0.17 * sc + rnd() * 0.04 * sc - r * 0.3, Math.sin(a) * r); f.rotation.set((rnd() - 0.5) * 0.8, rnd() * 3, (rnd() - 0.5) * 0.8); g.add(f); }
-  } else if (kind === 'book') {
-    const cover = new THREE.MeshStandardMaterial({ color: '#c8402f', roughness: 0.6 }), pages = new THREE.MeshStandardMaterial({ color: '#f4efe4', roughness: 0.9 });
-    const b = new THREE.Mesh(new THREE.BoxGeometry(0.16 * sc, 0.22 * sc, 0.028 * sc), [pages, cover, pages, pages, cover, cover]); b.position.y = 0.07 * sc; g.add(b);
+  if (kind === 'openBook') {
+    // open book read on the lap: x across the spread, y out of the pages, z up the page; pages in a shallow V
+    const pageW = 0.145 * sc, pageH = 0.21 * sc, cover = new THREE.MeshStandardMaterial({ color: '#7a4a3a', roughness: 0.6 }), paper = new THREE.MeshStandardMaterial({ color: '#f3ede0', roughness: 0.9 });
+    for (const s of [1, -1]) {
+      const side = new THREE.Group(); side.rotation.z = s * 0.12; g.add(side);
+      const pg = new THREE.Mesh(new THREE.BoxGeometry(pageW, 0.012 * sc, pageH), paper); pg.position.set(s * pageW / 2, 0.004 * sc, 0); side.add(pg);
+      const cv = new THREE.Mesh(new THREE.BoxGeometry(pageW + 0.006 * sc, 0.004 * sc, pageH + 0.008 * sc), cover); cv.position.set(s * (pageW / 2 + 0.003 * sc), -0.004 * sc, 0); side.add(cv);
+    }
+    g.userData.edge = pageW + 0.004 * sc; g.userData.pageH = pageH;
+    // a page caught mid-turn: hinged at the spine, rising off the left-hand page and curling over at its edge.
+    // It peels up from the corner the hand holds (opts.held: 0 = the lower corner, near the reader, 1 = the upper
+    // one) while the rest of the edge lags behind
+    const N = 10, Z = 8, held = opts.held ?? 0.25, row = (w) => {
+      const pts = [new THREE.Vector2(0, 0.011 * sc)], a1 = 118 - 70 * Math.abs(w - held);
+      for (let i = 0; i < N; i++) { const a = (24 + (a1 - 24) * ((i + 0.5) / N) ** 1.6) * Math.PI / 180, q = pts[i]; pts.push(new THREE.Vector2(q.x + Math.cos(a) * pageW / N, q.y + Math.sin(a) * pageW / N)); }
+      return pts;
+    };
+    const pp = [], ix = [];
+    for (let j = 0; j <= Z; j++) { const w = j / Z, z = -pageH / 2 + w * pageH; for (const q of row(w)) pp.push(q.x, q.y, z); }
+    for (let j = 0; j < Z; j++) for (let i = 0; i < N; i++) { const a = j * (N + 1) + i, c = a + N + 1; ix.push(a, c, a + 1, a + 1, c, c + 1); }
+    const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.Float32BufferAttribute(pp, 3)); pg.setIndex(ix); pg.computeVertexNormals();
+    g.add(new THREE.Mesh(pg, new THREE.MeshStandardMaterial({ color: '#fbf8f0', roughness: 0.85, side: THREE.DoubleSide, emissive: '#fff4dc', emissiveIntensity: 0.22 })));
+    const hr = row(held), tip = hr[N], dir = tip.clone().sub(hr[N - 1]).normalize();
+    // where the hand holds it: on the back of the page (the side facing out once lifted) a couple of cm in from the
+    // edge, the palm against the paper
+    g.userData.turn = { tip: new THREE.Vector3(tip.x - dir.x * 0.022 * sc, tip.y - dir.y * 0.022 * sc, -pageH / 2 + held * pageH), dir: new THREE.Vector3(dir.y, -dir.x, 0) };
   }
   g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.raycast = () => {}; } });
   return g;
