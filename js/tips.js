@@ -18,6 +18,9 @@ export const TIPS = [
   { id: 'Po2', g: 'pose', t: 'Dồn trọng lượng lên chân sau, chân trước chùng gối, đưa một vai về phía máy rồi quay mặt lại ống kính; khớp nào gập cũng làm dáng thon hơn.', src: 'https://slrlounge.com/learn-these-photo-poses-for-women/' },
   { id: 'Po3', g: 'pose', t: 'Tạo khoảng hở giữa cánh tay và thân, tay chạm nhẹ chứ không ép vào người, và luôn cho tay một việc để làm (đút túi, chỉnh cổ áo, chạm tóc).', src: 'https://www.creativelive.com/blog/how-to-pose-for-photos' },
   { id: 'Po4', g: 'pose', t: 'Với nam: chân rộng bằng vai, dồn trọng lượng về một chân, một tay đút túi, hít một hơi ngay trước khi bấm; vai vuông với máy cho mạnh mẽ.', src: 'https://www.slrlounge.com/photo-poses-for-men/' },
+  { id: 'Po6', g: 'pose', t: 'Khi đứng đừng để hai chân ngang nhau: một chân trước, một chân trụ sau, mũi chân hướng về ống kính (giày mũi nhọn giúp chân trông dài hơn).', src: 'https://www.bachhoaxanh.com/kinh-nghiem-hay/luu-ngay-cac-tu-the-chup-anh-cuc-dep-cho-cac-ban-gai-tha-ho-song-ao-1316534' },
+  { id: 'Po7', g: 'pose', t: 'Ngồi ghế chỉ ngồi khoảng 1/3 mặt ghế, lưng thẳng, chân đưa nhẹ ra trước; dáng xoay nghiêng thì lấy khung 3/4 người.', src: 'https://www.bachhoaxanh.com/kinh-nghiem-hay/luu-ngay-cac-tu-the-chup-anh-cuc-dep-cho-cac-ban-gai-tha-ho-song-ao-1316534' },
+  { id: 'Po8', g: 'pose', t: 'Cho tay và mặt một "việc": cầm vành nón, vén tóc, ôm bó hoa, ôm sách, che nắng, cài hoa lên tóc. Áo dài hợp nón lá và hoa; vườn hoa hợp trang phục họa tiết đơn giản.', src: 'https://www.bachhoaxanh.com/kinh-nghiem-hay/luu-ngay-cac-tu-the-chup-anh-cuc-dep-cho-cac-ban-gai-tha-ho-song-ao-1316534' },
   { id: 'Po5', g: 'pose', t: 'Với cặp đôi: cho hai người áp sát, không chừa khe ở hông, bảo họ nhìn nhau thay vì nhìn máy và gợi một cảm xúc cụ thể.', src: 'https://www.slrlounge.com/couples-posing-guide/', sim: false },
   { id: 'L1', g: 'light', t: 'Chụp chân dung vào giờ vàng ngay trước hoàng hôn khi nắng mềm và vàng; đặt WB Bóng râm để giữ tông ấm thay vì để AWB.', src: 'https://snapshot.canon-asia.com/article/eng/5-portrait-photography-techniques-to-take-you-from-day-to-night' },
   { id: 'L2', g: 'light', t: 'Khi nắng chiếu từ sau lưng mẫu, đo sáng Spot/Partial lên mặt hoặc bù +0,7 đến +1 EV để mặt đủ sáng, chấp nhận nền cháy một phần, và che nắng để tránh lóa.', src: 'https://digitalcameraworld.com/tutorials/how-to-use-the-beauty-of-backlighting-in-portrait-photos' },
@@ -83,7 +86,7 @@ export function coachTips(R, A, level, dev) {
   if (sub?.jointCuts?.length) add('P8');
   if (sub?.lowAngleHeadshot) add('P6');
   const bf = A.bgFlags || {};
-  if (sub?.merger || bf.merger || bf.edges || bf.intrusion || bf.lineCut) add('C4');
+  if (sub?.merger || bf.merger || bf.blocked || bf.edges || bf.intrusion || bf.lineCut) add('C4');
   if (bf.clutter) add('C2', 'P4');
   if (bf.separation) add('P4', 'L9');
   if (bf.competing) add('C2');

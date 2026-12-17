@@ -8,6 +8,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { Character } from './character.js';
 import { measureBody, PoseSolver, skinLabel, limbAlign } from './posesolve.js';
+import { captureRest } from './outfits.js';
 
 export const PROXY_LAYER = 1;
 export const REAL_MODELS = [
@@ -47,7 +48,7 @@ const CHILD = { 'Bip01 L UpperArm': 'Bip01 L Forearm', 'Bip01 L Forearm': 'Bip01
 const TORSO = [['Bip01 Pelvis', 'hips'], ['Bip01 Spine', 'spine'], ['Bip01 Spine1', 'spine'], ['Bip01 Spine2', 'chest'], ['Bip01 Neck', 'neck'], ['Bip01 Head', 'head']];
 
 // Biped bones standing in for the canonical body parts of the pose solver
-const RB_BONES = { hips: 'Bip01 Pelvis', spine: 'Bip01 Spine', chest: 'Bip01 Spine2', neck: 'Bip01 Neck', head: 'Bip01 Head' };
+const RB_BONES = { hips: 'Bip01 Pelvis', spine: 'Bip01 Spine', chest: 'Bip01 Spine2', neck: 'Bip01 Neck', head: 'Bip01 Head', shoulderL: 'Bip01 L Clavicle', shoulderR: 'Bip01 R Clavicle' };
 for (const S of ['L', 'R']) Object.assign(RB_BONES, { ['upperArm' + S]: `Bip01 ${S} UpperArm`, ['foreArm' + S]: `Bip01 ${S} Forearm`, ['hand' + S]: `Bip01 ${S} Hand`, ['thigh' + S]: `Bip01 ${S} Thigh`, ['shin' + S]: `Bip01 ${S} Calf`, ['foot' + S]: `Bip01 ${S} Foot` });
 function rbPart(name) {
   const n = (name || '').replace(/_/g, ' ');
@@ -147,6 +148,7 @@ export class RealCharacter {
       moveHips: (dy) => { const p = this.bones['Bip01 Pelvis']; if (!p) return; const w = p.getWorldPosition(new THREE.Vector3()); w.y += dy; p.position.copy(p.parent.worldToLocal(w)); p.updateMatrixWorld(true); },
     };
     this.solver = new PoseSolver(rig, measureBody(rig));
+    this.wardrobe(); // measured now, in the rest pose
     this.morph = (name, v) => { for (const m of this.morphMeshes) { const i = m.morphTargetDictionary[name]; if (i !== undefined) m.morphTargetInfluences[i] = v; } };
     this.s = this.driver.s;
   }
@@ -175,8 +177,9 @@ export class RealCharacter {
     // pelvis height follows the driver's hips (sitting, walking bob)
     const pel = this.bones['Bip01 Pelvis'];
     if (pel && this.pelvisRest) {
-      const drop = (this.driver.rest.hipY - this.driver.j.hips.position.y) * (this.avatarHipY / this.driver.rest.hipY);
-      const target = this.pelvisRest.clone(); target.y -= drop;
+      const dp = this.driver.j.hips.position, ratio = this.avatarHipY / this.driver.rest.hipY;
+      const drop = (this.driver.rest.hipY - dp.y) * ratio;
+      const target = this.pelvisRest.clone(); target.y -= drop; target.x += dp.x * ratio; target.z += dp.z * ratio;
       target.applyMatrix4(this.root.matrixWorld);
       pel.parent.updateMatrixWorld(true);
       pel.position.copy(pel.parent.worldToLocal(target));
@@ -191,10 +194,12 @@ export class RealCharacter {
     this.limbs(rootQ, setWorld, true);
     this.limbs(rootQ, setWorld, false);
     this.solver.solve(this.driver.pose, this.driver.k ?? 1, { seatH: this.driver.seatH, walking: this.driver.walking });
+    for (const p of this.props || []) this.solver.placeProp(p);
     // face: blink, smile and gaze through the ARKit shapes
-    const blink = (t % 4.3) < 0.12 ? 1 : 0;
+    const ex = this.driver.pose?.expr;
+    const blink = ex?.eyes === 'closed' || (t % 4.3) < 0.12 ? 1 : 0;
     this.morph('AK_09_EyeBlinkLeft', blink); this.morph('AK_10_EyeBlinkRight', blink);
-    const sm = this.driver.smile ? 0.4 : 0;
+    const sm = ex?.smile ?? (this.driver.smile ? 0.4 : 0);
     this.morph('AK_44_MouthSmileLeft', sm); this.morph('AK_45_MouthSmileRight', sm);
     let lx = 0, ly = this.driver.gaze === 'down' ? -0.6 : 0;
     const head = this.bones['Bip01 Head'];
@@ -243,6 +248,14 @@ export class RealCharacter {
     };
   }
   meshes() { const out = []; this.avatar.traverse(o => { if (o.isMesh) out.push(o); }); return out; }
+  // the tailor works over the clothed body mesh (outfits.js); nothing can be hidden, garments go on top
+  wardrobe() {
+    if (this._W) return this._W;
+    this.root.updateMatrixWorld(true);
+    const meshes = []; this.avatar.traverse(o => { if (o.isSkinnedMesh) meshes.push(o); });
+    const skin = meshes.find(o => /_body/i.test(o.material?.name || '')) || meshes[0];
+    return (this._W = { skin, hide: [], label: this.solver.rig.label, body: this.solver.body, rest: captureRest(skin, this.root), skinBone: (n) => this.bones[RB_BONES[n]], toon: null });
+  }
   dispose() {
     this.driver.dispose();
     // geometry and textures are shared with the cached glTF; only clones' skeletons are per instance
