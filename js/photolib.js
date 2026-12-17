@@ -13,10 +13,11 @@ export const PHOTO_POSES = [
     // sitting upright on a step, knees together; the legs eased out down the steps rather than folded square,
     // the near (left) leg longer with the toes pointed; the head bowed a little toward the page
     joints: { thighL: [-90, 0, 2], thighR: [-93, 0, -2], shinL: [50, 0, 0], shinR: [64, 0, 0], footL: [-24, 0, 0], footR: [-14, 0, 0], spine: [5, 0, 0], neck: [8, 0, 0], head: [12, 0, 0], upperArmL: [-36, 0, 10], upperArmR: [-30, 0, -12], foreArmL: [-95, 0, 0], foreArmR: [-80, 0, 0] },
-    // the right hand holds the book up from below, palm under the right cover a few cm in from its edge (a hand
-    // whose fingers cannot bend, as on the Grab3D models, cannot pinch an edge); the left lifts the page by its
-    // corner. Both elbows hang down by her sides rather than winging out toward the camera
-    contacts: [{ hand: 'R', at: 'book:under:R:0.03:-0.15', grip: 0.35, elbow: [-0.25, -1, -0.1] }, { hand: 'L', at: 'book:turn', grip: 0.6, avoid: 'R', elbow: [0.2, -1, -0.15] }],
+    // the right hand holds the book up from below, flat under the right cover 6 cm in from its edge, the cover
+    // resting on the palm (a hand whose fingers cannot bend, as on the Grab3D models, cannot pinch an edge); the
+    // right elbow hangs by her side. The left lifts the page by its corner, its elbow eased forward and out just
+    // enough to keep the wrist clear of her waist
+    contacts: [{ hand: 'R', at: 'book:under:R:0.06:-0.15', grip: 0, elbow: [-0.25, -1, -0.1] }, { hand: 'L', at: 'book:turn', grip: 0.6, avoid: 'R', elbow: [0.2, -1, -0.15] }],
     guide: ['Ngồi trên bậc đá, lưng thẳng, hai gối khép. Đừng gập chân vuông góc: duỗi chân xuống các bậc dưới, chân gần máy duỗi dài hơn, mũi chân hơi duỗi.', 'Tay phải đỡ cuốn sách mở từ dưới bìa, tay trái nâng góc trên của trang đang lật.', 'Cúi nhẹ đầu nhìn trang sách, mắt khép hờ; người xoay 3/4 về một bên.'],
     best: 'Áo dài, bậc thang đá, nắng xuyên lá',
   },
@@ -24,7 +25,7 @@ export const PHOTO_POSES = [
 
 export const PHOTO_OUTFITS = [
   {
-    id: 'a2-aodai-hong', from: A2, name: 'Áo dài cổ điển hồng', desc: 'Áo dài cổ cao tay dài, lụa hồng hoa chìm; quần lụa; mấn hồng',
-    build: 'aodai', fabric: 'jacquard', colors: ['#ed8794', '#f4b3bd'], hat: 'khanvan', hatColor: '#f2b8c8',
+    id: 'a2-aodai-hong', from: A2, name: 'Áo dài cổ điển hồng', desc: 'Áo dài cổ cao tay dài, lụa hồng hoa chìm; quần lụa ống rộng phủ nửa bàn chân; mấn hồng; guốc hồng',
+    build: 'aodai', fabric: 'jacquard', colors: ['#ed8794', '#f4b3bd'], hat: 'khanvan', hatColor: '#f2b8c8', shoes: 'guoc', shoeColor: '#f0a3b6',
   },
 ];

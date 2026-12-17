@@ -136,7 +136,9 @@ function shell(R, parts, keep, thick, extra, mat) {
     // push out along the rest-pose normal in metres, then back through this vertex's own skinning into bind space:
     // correct whatever units or armature scale the file was exported with
     const off = thick + (extra ? extra(pt, part[i]) : 0);
-    for (let k = 0; k < 4; k++) { ki[k] = si[j * 4 + k] = SI.getComponent(i, k); kw[k] = sw[j * 4 + k] = SW.getComponent(i, k); }
+    for (let k = 0; k < 4; k++) { ki[k] = SI.getComponent(i, k); kw[k] = SW.getComponent(i, k); }
+    elbowBlend(R, L, pt, part[i], ki, kw);
+    for (let k = 0; k < 4; k++) { si[j * 4 + k] = ki[k]; sw[j * 4 + k] = kw[k]; }
     v.copy(toBind(R, new THREE.Vector3(P[i * 3] + N[i * 3] * off, P[i * 3 + 1] + N[i * 3 + 1] * off, P[i * 3 + 2] + N[i * 3 + 2] * off), ki, kw));
     pos.set([v.x, v.y, v.z], j * 3);
     // fabric coordinates in metres: around and along the arm for sleeves, around the body elsewhere
@@ -154,6 +156,25 @@ function shell(R, parts, keep, thick, extra, mat) {
   geo.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4)); geo.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4));
   geo.setIndex(tris); geo.computeVertexNormals();
   return skinned(R, geo, mat);
+}
+// Inside a bent elbow. The skin hands over from the upper arm to the forearm within a centimetre or two of the
+// joint. A shell standing off the skin turns that into a sharp crease that cuts through itself and shows facets.
+// On the inner side of the elbow (the front of the arm at rest, where it folds), blend the two bones over a wider
+// band so the sleeve bends in a smooth curve. The outer side keeps the skin's weights and stays over the elbow.
+function elbowBlend(R, L, pt, part, ki, kw) {
+  if (part !== 'upperArmL' && part !== 'upperArmR' && part !== 'foreArmL' && part !== 'foreArmR') return;
+  const S = part.slice(-1), A = L.arm.find(a => a.s === S), E = R.body.B['foreArm' + S]?.pos; if (!A?.a || !A?.w || !E) return;
+  const bones = R.skin.skeleton.bones, bu = bones.indexOf(R.skinBone('upperArm' + S)), bf = bones.indexOf(R.skinBone('foreArm' + S)); if (bu < 0 || bf < 0) return;
+  const W = 0.05 * L.sc, ax = A.w.clone().sub(A.a).normalize(), r = pt.clone().sub(E), d = r.dot(ax); if (Math.abs(d) > W * 1.2) return;
+  r.addScaledVector(ax, -d); if (r.lengthSq() < 1e-10) return;
+  const fwd = new THREE.Vector3(0, 0, 1).addScaledVector(ax, -ax.z).normalize(), amt = sstep(-0.15, 0.6, r.normalize().dot(fwd)) * (1 - sstep(W, W * 1.2, Math.abs(d)));
+  if (amt <= 0) return;
+  const w = new Map(); for (let k = 0; k < 4; k++) if (kw[k]) w.set(ki[k], (w.get(ki[k]) || 0) + kw[k]);
+  const tot = (w.get(bu) || 0) + (w.get(bf) || 0); if (tot < 0.5) return;
+  const cur = (w.get(bf) || 0) / tot, f = cur + (sstep(-W, W, d) - cur) * amt;
+  w.set(bu, tot * (1 - f)); w.set(bf, tot * f);
+  const top = [...w.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4), sum = top.reduce((a, e) => a + e[1], 0);
+  for (let k = 0; k < 4; k++) { ki[k] = top[k] ? top[k][0] : 0; kw[k] = top[k] ? top[k][1] / sum : 0; }
 }
 // A tube skinned to the hips that hands over to the thighs further down: skirts and áo dài panels.
 // rows: [{ y, rx, zf, zb }], arc: [a0, a1] range of the ring (full ring = [0, 2π])
@@ -282,7 +303,7 @@ function drapePanels(model, panels, total) {
     return Float32Array.from(cons);
   };
   const G = 9.8 / 3600, _a = new THREE.Vector3(), _b = new THREE.Vector3();
-  let solid = null;
+  let solid = null, boxes = [];
   const step = (cl, row0, caps, ground, iters) => {
     const p = cl.p, q = cl.q, s0 = p.slice(), touch = cl.touch ||= new Uint8Array(N);
     for (let i = COLS; i < N; i++) { const o = i * 3; for (let k = 0; k < 3; k++) { const v = p[o + k], d = (v - q[o + k]) * 0.97; q[o + k] = v; p[o + k] = v + d; } p[o + 1] -= G; }
@@ -303,6 +324,11 @@ function drapePanels(model, panels, total) {
           _b.subVectors(_a, cp.a); const t = THREE.MathUtils.clamp(_b.dot(cp.d) / cp.l2, 0, 1);
           _b.copy(cp.a).addScaledVector(cp.d, t); const ex = _a.x - _b.x, ey = _a.y - _b.y, ez = _a.z - _b.z, dd = Math.sqrt(ex * ex + ey * ey + ez * ez);
           if (dd < cp.r && dd > 1e-6) { const s = cp.r / dd; _a.set(_b.x + ex * s, _b.y + ey * s, _b.z + ez * s); }
+        }
+        // under what she holds on her lap (an open book), never through it: out the underside of its covers
+        for (const bx of boxes) {
+          _b.copy(_a).applyMatrix4(bx.inv); const ax = Math.abs(_b.x);
+          if (ax < bx.W && Math.abs(_b.z) < bx.H) { const lo = bx.lo + ax * bx.t; if (_b.y > lo && _b.y < bx.hi + ax * bx.t) { _b.y = lo; _a.copy(_b).applyMatrix4(bx.M); } }
         }
         // on top of the ground, steps and seat, held there by friction
         const g = ground(_a.x, _a.z) + 0.005;
@@ -332,6 +358,14 @@ function drapePanels(model, panels, total) {
     const W = (n) => S.bone(n).getWorldPosition(new THREE.Vector3());
     const pelvis = W('hips');
     solid = m.solidAt || null;
+    // the open book on her lap, in its own frame (outfits.js makeProp: x across the spread, the halves rising in a
+    // shallow V, y out of the pages): the panel stays a few millimetres under the covers
+    boxes = [];
+    for (const pr of m.props || []) {
+      const o = pr.obj, bw = o.userData.edge, bh = o.userData.pageH; if (!pr.at || !bw || !bh) continue;
+      o.updateMatrixWorld(true);
+      boxes.push({ M: o.matrixWorld.clone(), inv: o.matrixWorld.clone().invert(), W: bw + 0.008 * sc, H: bh / 2 + 0.008 * sc, lo: -0.01 * sc, hi: 0.02 * sc, t: Math.tan(0.12) });
+    }
     const ground = (x, z) => {
       let g = m.groundAt ? m.groundAt(x, z) : floorY;
       const dx = x - pelvis.x, dz = z - pelvis.z, along = dx * fwd.x + dz * fwd.z, across = dx * left.x + dz * left.z;
@@ -409,6 +443,8 @@ export function dressModel(model, spec) {
 }
 function clearGarments(model) {
   model.drape = null;
+  if (model.solver) model.solver.lapAvoid = null;
+  setShoes(model, 'none');
   for (const m of model.garments || []) { m.parent?.remove(m); m.geometry.dispose(); (Array.isArray(m.material) ? m.material : [m.material]).forEach(x => x.dispose()); }
   model.garments = [];
   const W = model.wardrobe?.(); if (W) for (const h of W.hide) h.visible = true;
@@ -450,13 +486,19 @@ function dressSkinned(model, R, id, spec) {
     case 'aodai': {
       hideTop(); hideBottom();
       add(top({ neck: 'mandarin', sleeve: 1, hem: L.waistY - 0.035 * sc, thick: 0.006 }, M(cloth, c1, c2)));
-      add(pants({ hem: L.ankleY + 0.015 * sc, thick: 0.007, wide: 0.05 }, M('plain', def.fabric ? c1 : c2)));
+      const pantsMat = M('plain', def.fabric ? c1 : c2), hem = L.ankleY + 0.015 * sc;
+      add(pants({ hem, thick: 0.007, wide: 0.05 }, pantsMat));
+      // the wide silk legs fall on past the ankle and cover the back half of the foot
+      for (const S of ['L', 'R']) add(legHem(R, S, hem, L.ankleY - 0.05 * sc, 0.007 + over + 0.05, pantsMat));
+      setShoes(model, def.shoes || 'guoc', def.shoeColor || '#f0a3b6');
       // front and back panels from the waist to the ankle, open at the sides
       const rows = skirtRows(R, L.waistY - 0.01 * sc, L.ankleY + 0.03 * sc, 0.12, { hang: true });
       const panels = [[-0.95, 0.95], [Math.PI - 0.95, Math.PI + 0.95]].map(([a0, a1]) => tube(R, rows.map(r => ({ ...r, zf: r.zf + 0.006 * sc, zb: r.zb + 0.006 * sc })), { arc: [a0, a1], seg: 16, legFrom: 0.15 }, M(cloth, c1, c2)));
       panels.forEach(add);
       // seated, the panels are laid out as cloth instead: over the lap and down from the knees, and onto the seat behind
       const d = drapePanels(model, panels, (L.waistY - L.ankleY) * 1.02); add(d.front); add(d.back); model.drape = d.update;
+      // the front panel's top edge is sewn on at the waist and cannot move: a book on the lap keeps clear of it
+      if (model.solver) model.solver.lapAvoid = () => { const out = [], v = new THREE.Vector3(), p = panels[0], n = p.geometry.attributes.position.count / 14; p.updateMatrixWorld(); for (let c = 0; c < n; c++) { p.getVertexPosition(c, v); out.push(v.clone().applyMatrix4(p.matrixWorld)); } return out; };
       break;
     }
     case 'custom': {
@@ -472,6 +514,88 @@ function dressSkinned(model, R, id, spec) {
       break;
     }
   }
+}
+// A trouser leg carried on below its shell hem: a loose tube on the shin bone from a little above the hem (covering
+// the shell's ragged edge) down to toY, flaring a touch. off: how far the shell stands off the skin at the hem.
+function legHem(R, S, hemY, toY, off, mat) {
+  const L = landmarks(R), sc = L.sc, e = bandExtent(R, ['shin' + S], hemY + 0.01 * sc, 0.012 * sc); if (!e) return null;
+  const bone = Math.max(0, R.skin.skeleton.bones.indexOf(R.skinBone('shin' + S))); if (!bone && !R.skinBone('shin' + S)) return null;
+  const top = hemY + 0.03 * sc, rows = 7, seg = 36, pos = [], uv = [], si = [], sw = [];
+  for (let r = 0; r < rows; r++) {
+    const j = r / (rows - 1), y = top + (toY - top) * j, k = 1 + 0.08 * j * j;
+    const rx = (e.rx + off * sc + 0.003 * sc) * k, rz = (e.rz + off * sc + 0.003 * sc) * k;
+    for (let c = 0; c <= seg; c++) {
+      const a = c / seg * Math.PI * 2, v = toBind(R, new THREE.Vector3(e.cx + Math.sin(a) * rx, y, e.cz + Math.cos(a) * rz), [bone], [1]);
+      pos.push(v.x, v.y, v.z); uv.push(a * 0.16 / 0.12, y / 0.12); si.push(bone, 0, 0, 0); sw.push(1, 0, 0, 0);
+    }
+  }
+  const idx = []; for (let r = 0; r < rows - 1; r++) for (let c = 0; c < seg; c++) { const a = r * (seg + 1) + c, d = a + seg + 1; idx.push(a, d, a + 1, a + 1, d, d + 1); }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4)); geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
+  geo.setIndex(idx); geo.computeVertexNormals();
+  return skinned(R, geo, mat, true);
+}
+// Guốc: a flat lacquered wooden sole shaped to each bare foot and one wide strap over the forefoot, carried by the
+// foot bone. The sole's underside is given to the pose solver as part of the foot, so the model stands and plants
+// her feet on the clogs rather than through them.
+export function setShoes(model, kind, color) {
+  for (const h of model.shoes || []) h.parent?.remove(h);
+  model.shoes = null;
+  if (model.solver) model.solver.extraSupport = null;
+  if (!kind || kind === 'none' || !model.solver || !model.wardrobe) return;
+  const R = model.wardrobe(), body = model.solver.body, { P, part, n } = restSkin(R), sc = body.height / 1.65;
+  const soleMat = new THREE.MeshStandardMaterial({ color: '#e796aa', roughness: 0.38 }), strapMat = new THREE.MeshStandardMaterial({ map: fabric('plain', color || '#f0a3b6'), roughness: 0.75 });
+  const T = 0.02 * sc, extra = {};
+  model.shoes = [];
+  for (const S of ['L', 'R']) {
+    const fb = model.solver.bone('foot' + S), B = body.B['foot' + S]; if (!fb || !B) continue;
+    // the bare foot at rest in root space: sole height, heel-to-toe, and its width along the way
+    const pts = []; let y0 = Infinity, z0 = Infinity, z1 = -Infinity;
+    for (let i = 0; i < n; i++) if (part[i] === 'foot' + S) { const p = [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]]; pts.push(p); y0 = Math.min(y0, p[1]); z0 = Math.min(z0, p[2]); z1 = Math.max(z1, p[2]); }
+    if (pts.length < 50) continue;
+    const len = z1 - z0, low = pts.filter(p => p[1] < y0 + 0.035 * sc);
+    const widthAt = (z) => { let a = Infinity, b = -Infinity; for (const p of low) if (Math.abs(p[2] - z) < 0.012 * sc) { a = Math.min(a, p[0]); b = Math.max(b, p[0]); } return a < b ? [a, b] : null; };
+    // outline: half-widths every 10% of the length plus a little margin, rounded at heel and toe
+    const N = 10, side = [];
+    for (let k = 0; k <= N; k++) { const z = z0 + len * (0.02 + 0.96 * k / N), w = widthAt(z); if (w) side.push([z, w[0] - 0.004 * sc, w[1] + 0.004 * sc]); }
+    if (side.length < 4) continue;
+    const shape = new THREE.Shape(), outline = [];
+    const zh = z0 - 0.006 * sc, zt = z1 + 0.008 * sc;
+    outline.push([(side[0][1] + side[0][2]) / 2, zh]);
+    for (const [z, , b] of side) outline.push([b, z]);
+    outline.push([(side[side.length - 1][1] + side[side.length - 1][2]) / 2, zt]);
+    for (let k = side.length - 1; k >= 0; k--) outline.push([side[k][1], side[k][0]]);
+    const smooth = new THREE.SplineCurve(outline.map(([x, z]) => new THREE.Vector2(x, z))).getPoints(80);
+    shape.setFromPoints(smooth);
+    const g = new THREE.Group();
+    // shape (x, z) extruded downward from just under the foot: rotate the extrusion axis onto −y
+    const sole = new THREE.ExtrudeGeometry(shape, { depth: T, bevelEnabled: true, bevelThickness: 0.002 * sc, bevelSize: 0.002 * sc, bevelSegments: 2, curveSegments: 4 });
+    sole.rotateX(Math.PI / 2); sole.translate(0, y0 - 0.002 * sc, 0);
+    g.add(new THREE.Mesh(sole, soleMat));
+    // the strap: the forefoot's cross-section, widened by a few millimetres, as a band 3.5 cm wide
+    const zs = z0 + len * 0.64, slice = pts.filter(p => Math.abs(p[2] - zs) < 0.01 * sc);
+    if (slice.length > 10) {
+      let cx = 0; for (const p of slice) cx += p[0]; cx /= slice.length;
+      const BIN = 24, r = new Array(BIN + 1).fill(0);
+      for (const p of slice) { const dx = p[0] - cx, dy = p[1] - y0; if (dy < 0) continue; const k = Math.round(Math.atan2(dy, dx) / Math.PI * BIN); if (k >= 0 && k <= BIN) r[k] = Math.max(r[k], Math.hypot(dx, dy)); }
+      for (let k = 0; k <= BIN; k++) if (!r[k]) { let a = k - 1, b = k + 1; while (a >= 0 && !r[a]) a--; while (b <= BIN && !r[b]) b++; r[k] = a >= 0 && b <= BIN ? (r[a] + r[b]) / 2 : a >= 0 ? r[a] : r[b] || 0.03 * sc; }
+      const sm = r.map((_, k) => (r[Math.max(0, k - 1)] + 2 * r[k] + r[Math.min(BIN, k + 1)]) / 4);
+      const arc = (o) => sm.map((v, k) => { const t = k / BIN * Math.PI; return new THREE.Vector2(cx + Math.cos(t) * (v + o), y0 + Math.sin(t) * (v + o)); });
+      const outer = arc(0.006 * sc), inner = arc(0.003 * sc).reverse();
+      const st = new THREE.Shape([...outer, ...inner]);
+      const strap = new THREE.ExtrudeGeometry(st, { depth: 0.035 * sc, bevelEnabled: false, curveSegments: 2 });
+      strap.translate(0, -0.002 * sc, zs - 0.0175 * sc);
+      g.add(new THREE.Mesh(strap, strapMat));
+    }
+    g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.raycast = () => {}; } });
+    // carried by the foot bone: rest root space → foot-local
+    const holder = new THREE.Group(); B.inv.decompose(holder.position, holder.quaternion, holder.scale);
+    holder.add(g); fb.add(holder); model.shoes.push(holder);
+    // the underside, for the solver: outline points at the bottom of the sole, in the foot bone's frame
+    extra['foot' + S] = smooth.filter((_, k) => k % 4 === 0).map(v => new THREE.Vector3(v.x, y0 - 0.002 * sc - T - 0.002 * sc, v.y).applyMatrix4(B.inv));
+  }
+  model.solver.extraSupport = extra;
 }
 // ------------------------------------------------------------------ a face from a photo
 // The head of the skin mesh, re-skinned as a thin unlit layer textured with the reference photo: uv and alpha

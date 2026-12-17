@@ -55,7 +55,7 @@ export function measureBody(rig) {
   // palm normal at rest (T-pose rigs: palms down), and the hands' rest local rotation
   body.palm = {};
   for (const s of ['L', 'R']) if (B['hand' + s]) {
-    body.palm[s] = localDir('hand' + s, palmNormal(rig, s, invRoot) || (typeof rig.palm === 'function' ? rig.palm(s) : rig.palm) || new THREE.Vector3(0, -1, 0));
+    body.palm[s] = localDir('hand' + s, palmNormal(rig, s, invRoot) || meshPalm(cloud['hand' + s], B['hand' + s].pos) || (typeof rig.palm === 'function' ? rig.palm(s) : rig.palm) || new THREE.Vector3(0, -1, 0));
     body.restLocal[s] = rig.bones['hand' + s].quaternion.clone();
   }
   for (const s of ['L', 'R']) if (rig.bones['shoulder' + s]) body.restLocal['shoulder' + s] = rig.bones['shoulder' + s].quaternion.clone();
@@ -145,7 +145,7 @@ export function measureBody(rig) {
       // how far the hand reaches past its centre on the palm side: what touches first when the palm is laid on
       // something (the fingertips of a hand whose fingers are curled in the mesh and cannot bend)
       const pl = body.palm[part.slice(-1)];
-      if (pl) { let r = 0; for (const q of P.samples) r = Math.max(r, q.clone().sub(P.center).dot(pl)); P.palmReach = r * B[part].s; }
+      if (pl) { const d = pl.clone().applyQuaternion(B[part].q); let r = 0; for (const { p } of use) r = Math.max(r, _a.copy(p).sub(ex.c).dot(d)); P.palmReach = r; }
     }
   }
 
@@ -210,6 +210,28 @@ function palmNormal(rig, s, invRoot) {
   const n = s === 'L' ? k.cross(fd) : fd.cross(k);
   return n.lengthSq() > 1e-10 ? n.normalize() : null;
 }
+// Palm normal at rest from the hand's own vertices, for rigs without finger bones (fingers curled in the mesh): the
+// thinnest axis of the hand, on the side the fingertips curl toward, then tipped along the fingers to the plane that
+// both the heel of the hand and the curled fingertips touch (what lies flat against a surface held in the palm).
+function meshPalm(pts, wrist) {
+  pts = (pts || []).filter(q => !q.acc).map(q => q.p); if (pts.length < 50 || !wrist) return null;
+  const c = new THREE.Vector3(); for (const p of pts) c.add(p); c.divideScalar(pts.length);
+  const C = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+  for (const p of pts) { const d = [p.x - c.x, p.y - c.y, p.z - c.z]; for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) C[i][j] += d[i] * d[j]; }
+  // smallest eigenvector: power iteration on trace·I − C
+  const tr = C[0][0] + C[1][1] + C[2][2], M = C.map((r, i) => r.map((x, j) => (i === j ? tr : 0) - x));
+  let n = new THREE.Vector3(0.3, 0.5, 0.8);
+  for (let k = 0; k < 100; k++) n.set(M[0][0] * n.x + M[0][1] * n.y + M[0][2] * n.z, M[1][0] * n.x + M[1][1] * n.y + M[1][2] * n.z, M[2][0] * n.x + M[2][1] * n.y + M[2][2] * n.z).normalize();
+  const f = c.clone().sub(wrist); const fl = f.length(); if (fl < 1e-6) return null; f.divideScalar(fl);
+  const tips = new THREE.Vector3(); let nt = 0; for (const p of pts) if (_a.copy(p).sub(wrist).dot(f) > fl * 1.5) { tips.add(p); nt++; }
+  if (!nt) return null;
+  if (tips.divideScalar(nt).sub(c).dot(n) < 0) n.negate();
+  n.addScaledVector(f, -n.dot(f)).normalize();
+  const sup = (d) => { let m = -Infinity; for (const p of pts) m = Math.max(m, _a.copy(p).sub(c).dot(d)); return m; };
+  let best = n, bs = sup(n);
+  for (let a = -0.8; a <= 0.8001; a += 0.05) { const d = n.clone().addScaledVector(f, a).normalize(), v = sup(d); if (v < bs) { bs = v; best = d; } }
+  return best;
+}
 function segDist(p1, q1, p2, q2) {
   const d1 = _a.copy(q1).sub(p1), d2 = _b.copy(q2).sub(p2), r = _c.copy(p1).sub(p2);
   const a = d1.dot(d1), e = d2.dot(d2), f = d2.dot(r), c = d1.dot(r), b = d1.dot(d2), den = a * e - b * b;
@@ -233,6 +255,8 @@ export class PoseSolver {
       const near = name.endsWith('~'), n = near ? name.slice(0, -1) : name;
       const P = this.body.parts[n], b = this.bone(n); if (!P || !b) continue;
       for (const s of (near && P.near) || P.samples) m = Math.min(m, _a.copy(s).applyMatrix4(b.matrixWorld).y);
+      // what the model wears under it (the soles of clogs), in that bone's frame
+      for (const s of this.extraSupport?.[n] || []) m = Math.min(m, _a.copy(s).applyMatrix4(b.matrixWorld).y);
     }
     return m;
   }
@@ -401,6 +425,38 @@ export class PoseSolver {
     const y = UP.clone().multiplyScalar(Math.cos(tilt)).addScaledVector(fwd, -Math.sin(tilt)), z = new THREE.Vector3().crossVectors(left, y);
     const c = a.p.clone().add(b.p).multiplyScalar(0.5).addScaledVector(UP, (p.lift ?? 0.09) * this.sc).addScaledVector(fwd, -0.02 * this.sc);
     const world = new THREE.Matrix4().makeBasis(left, y, z).setPosition(c);
+    // tipped up, its edge nearest the body comes down toward the thighs, which rise toward the hips: lift it until
+    // the whole underside stands clear of the clothes on the thighs. Those are the capsules the áo dài's front panel
+    // drapes over (outfits.js drapePanels: thigh radius + 1.8 cm), plus a little air
+    const W = p.obj.userData.edge, H = p.obj.userData.pageH;
+    if (W && H) {
+      const caps = ['L', 'R'].map(s => this.bone('thigh' + s) && this.bone('shin' + s) && { a: wpos(this.bone('thigh' + s), new THREE.Vector3()), d: wpos(this.bone('shin' + s), new THREE.Vector3()).sub(wpos(this.bone('thigh' + s), new THREE.Vector3())), r: (this.body.parts['thigh' + s]?.radius || 0.07 * this.sc) + 0.026 * this.sc }).filter(Boolean);
+      let need = 0;
+      for (let fx = -1; fx <= 1.001; fx += 0.25) for (let fz = -0.5; fz <= 0.501; fz += 0.25) {
+        const q = new THREE.Vector3(fx * W, -0.006 * this.sc - Math.abs(fx) * W * 0.12, fz * H).applyMatrix4(world);
+        for (const cp of caps) {
+          let up = need;
+          for (let it = 0; it < 6; it++) {
+            const qq = q.clone().addScaledVector(UP, up), t = THREE.MathUtils.clamp(qq.clone().sub(cp.a).dot(cp.d) / cp.d.lengthSq(), 0, 1);
+            const dist = qq.distanceTo(cp.a.clone().addScaledVector(cp.d, t)); if (dist >= cp.r - 1e-4) break;
+            up += cp.r - dist;
+          }
+          need = Math.max(need, up);
+        }
+      }
+      if (need > 0) world.setPosition(c.addScaledVector(UP, need));
+      // clothes that cannot get out of its way (the top edge of an áo dài's front panel, sewn on at the waist:
+      // outfits.js): slide the book up its own page until its near edge is in front of them
+      const fixed = this.lapAvoid?.();
+      if (fixed?.length) {
+        const inv = world.clone().invert(); let push = 0;
+        for (const w of fixed) {
+          const l = w.clone().applyMatrix4(inv), ax = Math.abs(l.x);
+          if (ax < W + 0.006 * this.sc && l.z < H / 2 && l.y > -0.014 * this.sc + ax * 0.12 && l.y < 0.024 * this.sc + ax * 0.12) push = Math.max(push, l.z + H / 2 + 0.01 * this.sc);
+        }
+        if (push > 0) world.setPosition(c.addScaledVector(z, push));
+      }
+    }
     const root = this.rig.root; root.updateMatrixWorld(true);
     root.matrixWorld.clone().invert().multiply(world).decompose(p.obj.position, p.obj.quaternion, _a);
     p.obj.scale.setScalar(1 / root.matrixWorld.getMaxScaleOnAxis());
@@ -462,17 +518,22 @@ export class PoseSolver {
         if (palmWant && it < 2) { hb.quaternion.copy(save[2]); hb.updateMatrixWorld(true); this.orientHand(s, palmWant, k); }
       }
     };
-    // try the pose's own elbow first, then swivel it around the shoulder–hand line until the forearm is clear
+    // try the pose's own elbow first, then swivel it around the shoulder–hand line until the forearm is clear and,
+    // when the palm is to lie on something, the wrist can turn it there (the hand only turns so far at the wrist: an
+    // elbow swung the wrong way leaves the hand on its side, its fingers in what it should rest on)
     const axis = goal.clone().sub(sh).normalize();
+    const palmErr = () => { if (!palmWant || !this.body.palm?.[s]) return 0; const cur = this.body.palm[s].clone().applyQuaternion(hb.getWorldQuaternion(_q)); return Math.acos(THREE.MathUtils.clamp(cur.dot(palmWant), -1, 1)); };
     let best = null;
-    for (const ang of [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9, 1.2, -1.2]) {
+    for (const ang of [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9, 1.2, -1.2, 1.5, -1.5]) {
       const pole = elbow0.clone().sub(sh).applyAxisAngle(axis, ang).add(sh);
       solveWith(pole);
-      const pen = this.armPen(s, avoid, clear);
-      if (!best || pen < best.pen - 1e-4) best = { pen, ang, pole };
-      if (pen < 0.002) break;
+      const pen = this.armPen(s, avoid, clear), pe = palmErr();
+      // penetration first (millimetres matter), then the palm; a small swing from the pose's own elbow breaks ties
+      const cost = Math.max(0, pen - 0.002) * 400 + Math.max(0, pe - 0.2) + Math.abs(ang) * 0.05;
+      if (!best || cost < best.cost - 1e-4) best = { cost, ang, pole };
+      if (pen < 0.002 && pe < 0.2) break;
     }
-    if (best.ang !== 0 || best.pen >= 0.002) solveWith(best.pole);
+    if (best.ang !== 0 || best.cost > 0) solveWith(best.pole);
   }
   // what a foot rests on (steps below a seat on stairs): the higher of the ground under the ankle and under the toes
   groundUnder(s, floorY, ground) {
