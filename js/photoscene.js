@@ -25,7 +25,7 @@ function readOne(img) {
   const d = c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, W, H).data;
   const { f } = extractFeatures(img);
   const hy = f.horizonK > 1.6 ? clamp(f.horizonY, 0.25, 0.8) : 0.55;
-  let L = 0, Llin = 0, warm = 0, clip = 0, dark = 0, sx = 0, sy = 0, sn = 0, skyL = [0, 0], skyN = [0, 0], tex = 0, nTex = 0;
+  let skyPx = 0, L = 0, Llin = 0, warm = 0, clip = 0, dark = 0, sx = 0, sy = 0, sn = 0, skyL = [0, 0], skyN = [0, 0], tex = 0, nTex = 0;
   const top = [0, 0, 0], bot = [0, 0, 0]; let nt = 0, nb = 0;
   const lumAt = (i) => (0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]) / 255;
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
@@ -36,7 +36,7 @@ function readOne(img) {
     // a sun is the brightest thing in frame even when it is yellow rather than clipped white
     if (l > 0.9 && Math.max(r, g, b) > 0.97) { clip++; if (v < hy) { sx += x / W; sy += v; sn++; } }
     if (v < hy) { const s = x < W / 2 ? 0 : 1; skyL[s] += l; skyN[s]++; }
-    if (v < 0.25 && x < W - 1) { tex += Math.abs(lumAt(i + 4) - l); nTex++; }
+    if (v < 0.25 && x < W - 1) { tex += Math.abs(lumAt(i + 4) - l); nTex++; if ((b > r + 0.02 && l > 0.3) || (l > 0.72 && Math.max(r, g, b) - Math.min(r, g, b) < 0.15)) skyPx++; }
     if (v < 0.15) { top[0] += r; top[1] += g; top[2] += b; nt++; }
     if (v > 0.85) { bot[0] += r; bot[1] += g; bot[2] += b; nb++; }
   }
@@ -52,7 +52,8 @@ function readOne(img) {
   // sky: a smooth top band that is bluish or brighter than the ground, or a sun above the horizon
   const topL = 0.2126 * topC[0] + 0.7152 * topC[1] + 0.0722 * topC[2], botL = 0.2126 * botC[0] + 0.7152 * botC[1] + 0.0722 * botC[2];
   const smoothTop = tex / Math.max(nTex, 1) < 0.035;
-  const sky = smoothTop && (topC[2] > topC[0] * 1.02 && topL > 0.18 || topL > botL + 0.06) || (sun && sun.y < hy);
+  // or simply a top band that is mostly blue or bright and colourless (clouds, haze), even with branches across it
+  const sky = smoothTop && (topC[2] > topC[0] * 1.02 && topL > 0.18 || topL > botL + 0.06) || (sun && sun.y < hy) || skyPx / Math.max(nTex, 1) > 0.35;
   return {
     w: img.width, h: img.height, aspect: img.width / img.height, hy, L: L / N, Llin: Llin / N, warm: warm / N, contrast: f.contrast, clip: clip / N, sun, sky: !!sky,
     topL, dark: dark / N, lamps: !sun && clip / N > 0.004,

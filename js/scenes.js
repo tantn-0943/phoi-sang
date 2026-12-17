@@ -382,10 +382,11 @@ export const SCENES = [
 ];
 
 export function buildScene(id) {
-  const photo = photoSets.get(id);
-  const fn = photo ? () => buildPhoto(photo) : { park: buildPark, beach: buildBeach, lake: buildLake, night: buildNight, studio: buildStudio }[id];
+  const photo = photoSets.get(id), map = mapSets.get(id);
+  if (map && !rectInit) { RectAreaLightUniformsLib.init(); rectInit = true; }
+  const fn = map ? () => buildMap(map) : photo ? () => buildPhoto(photo) : { park: buildPark, beach: buildBeach, lake: buildLake, night: buildNight, studio: buildStudio }[id];
   const S = fn();
-  S.id = photo ? 'photo' : id; S.meta = photo ? photo.meta : SCENES.find(s => s.id === id);
+  S.id = map ? 'map' : photo ? 'photo' : id; S.meta = map ? map.meta : photo ? photo.meta : SCENES.find(s => s.id === id);
   let updaters = [];
   S.registerUpdates = () => { updaters = []; S.scene.traverse(o => { if (o.userData.update) updaters.push(o); }); };
   S.registerUpdates();
@@ -837,7 +838,7 @@ const PHOTO_VERT = /* glsl */`varying vec3 vW; void main(){ vec4 w = modelMatrix
 // A reference photo (Chụp lại ảnh mẫu) is laid in exactly as its camera saw it: a pinhole projection from the
 // photographer's spot, pitched like the original; the panorama only fills what lies outside its frame.
 const PHOTO_FRAG = /* glsl */`
-uniform sampler2D tPano, tRef; uniform vec3 uC; uniform float uN, uTop, uBot, uScale, uFloor, uRefOn, uTanH, uTanV, uPitch;
+uniform sampler2D tPano, tRef, tRefSoft; uniform vec3 uC; uniform float uN, uTop, uBot, uScale, uFloor, uRefOn, uTanH, uTanV, uPitch;
 varying vec3 vW;
 void main(){
   vec3 d = normalize(vW - uC);
@@ -849,10 +850,11 @@ void main(){
     float z = d.y * sp - d.z * cp;
     if (z > 0.0) {
       vec2 uv = vec2(0.5 + d.x / z / (2.0 * uTanH), 0.5 + (d.y * cp + d.z * sp) / z / (2.0 * uTanV));
-      // full weight over the whole photo; the blend into the fill happens just outside it, on stretched edge pixels
+      // the photo itself at full weight; past its frame its edge colours carry on, blurred, and fade into the fill
       vec2 e = min(uv, 1.0 - uv);
-      float w = smoothstep(-0.04, 0.0, min(e.x, e.y));
-      if (w > 0.0) col = mix(col, texture2D(tRef, clamp(uv, 0.001, 0.999)).rgb, w);
+      float m = min(e.x, e.y);
+      if (m > -0.35) col = mix(col, texture2D(tRefSoft, clamp(uv, 0.001, 0.999)).rgb, smoothstep(-0.35, -0.03, m));
+      if (m > -0.03) col = mix(col, texture2D(tRef, clamp(uv, 0.001, 0.999)).rgb, smoothstep(-0.03, 0.0, m));
     }
   }
   gl_FragColor = vec4(col * uScale + uFloor, 1.0);
@@ -867,9 +869,15 @@ function buildPhoto({ canvas, reading: R, ref }) {
   const grey = 0.18 / Math.PI * (0.5 * R.sun.I + 2 * R.hemiI);
   const est = ref?.est, camH = est ? EYE_H[est.k] : 1.5;
   let refTex = null;
-  if (ref) { refTex = new THREE.CanvasTexture(ref.image); refTex.colorSpace = THREE.SRGBColorSpace; refTex.generateMipmaps = false; refTex.minFilter = THREE.LinearFilter; }
+  let softTex = null;
+  if (ref) {
+    refTex = new THREE.CanvasTexture(ref.image); refTex.colorSpace = THREE.SRGBColorSpace; refTex.generateMipmaps = false; refTex.minFilter = THREE.LinearFilter;
+    const sc = document.createElement('canvas'), k = Math.min(1, 384 / ref.image.width); sc.width = Math.round(ref.image.width * k); sc.height = Math.round(ref.image.height * k);
+    const sg = sc.getContext('2d'); sg.filter = 'blur(6px)'; sg.drawImage(ref.image, 0, 0, sc.width, sc.height);
+    softTex = new THREE.CanvasTexture(sc); softTex.colorSpace = THREE.SRGBColorSpace; softTex.generateMipmaps = false; softTex.minFilter = THREE.LinearFilter;
+  }
   const uniforms = { tPano: { value: tex }, uC: { value: v3(0, camH, 0) }, uN: { value: Math.max(2, R.photos.length) }, uTop: { value: EL_TOP }, uBot: { value: EL_BOT }, uScale: { value: clamp(grey / Math.max(R.lum ?? 0.18, 0.01), 0.3, 12) }, uFloor: { value: grey * 0.03 },
-    tRef: { value: refTex }, uRefOn: { value: ref ? 1 : 0 }, uTanH: { value: est?.tanH ?? 1 }, uTanV: { value: est?.tanV ?? 1 }, uPitch: { value: est?.pitch ?? 0 } };
+    tRef: { value: refTex }, tRefSoft: { value: softTex }, uRefOn: { value: ref ? 1 : 0 }, uTanH: { value: est?.tanH ?? 1 }, uTanV: { value: est?.tanV ?? 1 }, uPitch: { value: est?.pitch ?? 0 } };
   // crushed blacks in a photo would read as a bottomless hole to the averaging meter: real scenes never reach zero
   const domeMat = new THREE.ShaderMaterial({ uniforms, vertexShader: PHOTO_VERT, fragmentShader: PHOTO_FRAG, side: THREE.BackSide, fog: false });
   const floorMat = new THREE.ShaderMaterial({ uniforms, vertexShader: PHOTO_VERT, fragmentShader: PHOTO_FRAG, fog: false });
@@ -878,19 +886,248 @@ function buildPhoto({ canvas, reading: R, ref }) {
   const shade = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), new THREE.ShadowMaterial({ opacity: R.kind === 'overcast' ? 0.18 : 0.34 }));
   shade.rotation.x = -Math.PI / 2; shade.position.y = 0.004; shade.receiveShadow = true;
   scene.add(dome, floor, shade);
+  // a reference photo also gets a standing backdrop a little behind the person: the photo's background lands on it
+  // instead of being smeared over a floor that runs to the horizon, so a step off the original spot still reads as a set
+  let wall = null;
+  if (est?.person) {
+    const Dh = Math.hypot(est.spot[0], est.spot[1]), Dw = Math.max(Dh + 2.2, 3.5);
+    const top = clamp(camH + Dw * Math.tan(Math.min(1.25, est.pitch + Math.atan(est.tanV))) + 1, 3, 40);
+    const w = clamp(2 * Dw * est.tanH * 1.5, 4, 70);
+    wall = new THREE.Mesh(new THREE.PlaneGeometry(w, top), floorMat);
+    wall.position.set(0, top / 2, -Dw);
+    scene.add(wall);
+  }
   const { az, el } = est ? est.light : R.sun, e = el * Math.PI / 180;
   const sunDir = v3(Math.sin(az) * Math.cos(e), Math.sin(e), -Math.cos(az) * Math.cos(e)).normalize();
   const lights = sunLights(scene, { dir: sunDir, K: R.kelvin, I: R.sun.I, sky: lin(...R.sky), ground: lin(...R.ground), hemiI: R.hemiI, extent: 14 });
   const outdoor = R.kind !== 'indoor' && R.kind !== 'night';
   // the photographer stood at the centre; the model stands where the person in the photo stood
   const spot = est?.person ? v3(est.spot[0], 0, est.spot[1]) : v3(0, 0, -4);
-  const start = est ? v3(spot.x * 0.5 + 2.2, 0, Math.max(1.6, spot.z * 0.2 + 2.2)) : v3(0, 0, 0.6);
-  const spawn = { pos: start, yaw: Math.atan2(-(spot.x - start.x), -(spot.z - start.z)), pitch: -0.04 };
+  // the photo is only true from where it was taken: the player starts there, the challenge is lens and settings
+  const spawn = est ? { pos: v3(0, 0, 0), yaw: 0, pitch: est.pitch, height: est.k } : { pos: v3(0, 0, 0.6), yaw: 0, pitch: -0.04 };
   return {
     scene, sky: dome, sceneEV: R.sceneEV, kelvin: R.kelvin, sunDir: outdoor ? sunDir : null, sunLight: lights.sun, envGround: R.ground, judgeAs: R.kind === 'night' ? 'night' : null, photoScale: uniforms.uScale.value,
     groundAt: () => 0, bounds: { minX: -11, maxX: 11, minZ: -11, maxZ: 11 }, walkable: (x, z) => x * x + z * z < 121,
     spawn, modelSpot: { pos: spot, yaw: 0 },
-    raycast: [floor, dome], horizon: { y: camH, far: true }, poi: [], motion: false,
+    raycast: wall ? [floor, wall, dome] : [floor, dome], horizon: { y: camH, far: true }, poi: [], motion: false, backdropDist: wall ? -wall.position.z : 40,
+  };
+}
+
+// ---- a map built from a photo
+// The AI describes the place in the player's photo (place, time of day, ground, what stands behind and beside the
+// person); this lays it out around the guessed camera (origin, looking down −Z) and model spot. Only the circle
+// around the model is detailed (real trees, grass, textured steps and walls); beyond it simple shapes fade into fog.
+const mapSets = new Map();
+export function registerMapScene(id, data) { mapSets.set(id, data); }
+export function hasMapScene(id) { return mapSets.has(id); }
+const MAP_SKY = {
+  day: { zenith: lin(0.16, 0.34, 0.78).multiplyScalar(1.6), horizon: lin(0.78, 0.86, 1.0).multiplyScalar(1.5), sunColor: lin(1, 0.95, 0.86), sunInt: 50, cloud: 0.28, haze: 0.3, hdri: ['models/sky/kloofendal_28d_misty_puresky.hdr.json', 1.25], K: 5600, I: 3.2, hemi: [lin(0.5, 0.62, 0.9), 1.1], fog: [lin(0.75, 0.82, 0.92), 0.0035] },
+  golden: { zenith: lin(0.16, 0.3, 0.62).multiplyScalar(1.6), horizon: lin(1.15, 0.72, 0.42).multiplyScalar(1.5), sunColor: lin(1, 0.62, 0.3), sunInt: 60, cloud: 0.32, haze: 0.35, hdri: ['models/sky/belfast_sunset_puresky.hdr.json', 1.15], K: 3600, I: 3.3, hemi: [lin(0.42, 0.52, 0.85), 1.0], fog: [lin(0.95, 0.72, 0.5).multiplyScalar(1.1), 0.004] },
+  sunset: { zenith: lin(0.1, 0.13, 0.34).multiplyScalar(1.7), horizon: lin(1.5, 0.62, 0.3).multiplyScalar(1.6), sunColor: lin(1, 0.5, 0.2), sunInt: 70, cloud: 0.42, haze: 0.5, hdri: ['models/sky/qwantani_sunset_puresky.hdr.json', 1.2], K: 2800, I: 2.6, hemi: [lin(0.45, 0.4, 0.62), 1.0], fog: [lin(1.0, 0.62, 0.45).multiplyScalar(1.2), 0.003] },
+  overcast: { zenith: lin(0.5, 0.53, 0.58), horizon: lin(0.82, 0.84, 0.87), sunColor: lin(1, 1, 1), sunInt: 1, cloud: 0.95, haze: 0.6, hdri: ['models/sky/kloofendal_28d_misty_puresky.hdr.json', 1.1], K: 6500, I: 0.8, hemi: [lin(0.75, 0.78, 0.82), 2.0], fog: [lin(0.8, 0.82, 0.85), 0.006] },
+  night: { zenith: lin(0.004, 0.006, 0.016), horizon: lin(0.05, 0.035, 0.035), sunColor: lin(0.4, 0.5, 0.8), sunInt: 0, cloud: 0, haze: 0.6, stars: 0.03, K: 2400, I: 0.25, hemi: [lin(0.05, 0.05, 0.08), 0.5], fog: [lin(0.035, 0.025, 0.025), 0.012] },
+};
+const hexLin = (h, k = 1) => new THREE.Color(h).multiplyScalar(k);
+// canvas textures for hard ground and walls, tinted by the colour the AI read
+function surfaceTex(kind, color, seed = 5) {
+  return canvasTexture(512, (g, S) => {
+    const r = mulberry32(seed), c = new THREE.Color(color), css = (k, j = 0) => `rgb(${Math.round(clamp(c.r * k + j, 0, 1) * 255)},${Math.round(clamp(c.g * k + j, 0, 1) * 255)},${Math.round(clamp(c.b * k + j, 0, 1) * 255)})`;
+    // canvasTexture draws in sRGB: read the colour back out of linear space
+    c.convertLinearToSRGB();
+    g.fillStyle = css(1); g.fillRect(0, 0, S, S);
+    if (kind === 'tiles' || kind === 'stone') {
+      const n = kind === 'tiles' ? 8 : 5;
+      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+        const off = kind === 'stone' && y % 2 ? S / n / 2 : 0;
+        g.fillStyle = css(0.85 + r() * 0.3); g.fillRect(x * S / n + off + 2, y * S / n + 2, S / n - 4, S / n - 4);
+      }
+      g.strokeStyle = css(0.55); g.lineWidth = 3;
+      for (let i = 0; i <= n; i++) { g.beginPath(); g.moveTo(0, i * S / n); g.lineTo(S, i * S / n); g.stroke(); }
+    } else if (kind === 'brick') {
+      for (let y = 0; y < 16; y++) for (let x = -1; x < 8; x++) { g.fillStyle = css(0.8 + r() * 0.35); g.fillRect(x * 64 + (y % 2) * 32 + 2, y * 32 + 2, 60, 28); }
+    } else if (kind === 'wood') {
+      for (let y = 0; y < 8; y++) { g.fillStyle = css(0.82 + r() * 0.3); g.fillRect(0, y * 64 + 2, S, 60); for (let i = 0; i < 40; i++) { g.strokeStyle = css(0.7 + r() * 0.2); g.beginPath(); const yy = y * 64 + 6 + r() * 52; g.moveTo(0, yy); g.bezierCurveTo(S / 3, yy + r() * 6 - 3, S * 2 / 3, yy + r() * 6 - 3, S, yy); g.stroke(); } }
+    }
+    // speckle and soft blotches so nothing reads as flat colour
+    for (let i = 0; i < 2600; i++) { g.fillStyle = `rgba(${r() < 0.5 ? '255,255,255' : '0,0,0'},${r() * 0.07})`; g.fillRect(r() * S, r() * S, 1 + r() * 3, 1 + r() * 3); }
+  });
+}
+function buildMap({ spec, est }) {
+  const scene = new THREE.Scene();
+  const rnd = mulberry32(spec.seed || 7), noise = makeNoise2D(spec.seed || 7);
+  const night = spec.time === 'night', indoor = spec.place === 'room' || spec.place === 'cafe' || spec.time === 'indoor';
+  const skyKey = night ? 'night' : spec.time === 'overcast' ? 'overcast' : spec.time === 'golden' ? (est.light.el < 5 ? 'sunset' : 'golden') : 'day';
+  const P = MAP_SKY[skyKey];
+  const camH = EYE_H[est.k];
+  const spot = est.person ? v3(est.spot[0], 0, est.spot[1]) : v3(0, 0, -6);
+  const fwd = v3(0, 0, -1), Dh = Math.max(1.5, Math.hypot(spot.x, spot.z));
+  const el = clamp(est.light.el, 3, 70) * Math.PI / 180;
+  const sunDir = v3(Math.sin(est.light.az) * Math.cos(el), Math.sin(el), -Math.cos(est.light.az) * Math.cos(el)).normalize();
+  const sky = makeSky({ zenith: P.zenith, horizon: P.horizon, ground: P.horizon.clone().multiplyScalar(0.25), sunDir, sunColor: P.sunColor, sunInt: P.sunInt, glow1: night ? 0 : 1.2, glow2: night ? 0 : 3, cloud: P.cloud, haze: P.haze, stars: P.stars || 0 });
+  scene.add(sky);
+  scene.fog = new THREE.FogExp2(P.fog[0], P.fog[1]);
+  const els = spec.elements || [];
+  const has = (k) => els.find(e => e.kind === k);
+  const sea = has('sea') || has('lake');
+  const shoreZ = sea ? spot.z - (sea.dist || 10) : -1e9;
+  // ---------- ground: what the person stands on, out to a soft horizon
+  const stairs = has('stairs');
+  const steps = stairs ? { n: stairs.steps || 9, rise: 0.16, run: 0.36, w: stairs.width || 5, x: spot.x, z0: spec.subjectOn === 'stairs' ? spot.z + 1.2 : spot.z - (stairs.dist || 1.2) } : null;
+  const stepH = (x, z) => {
+    if (!steps || Math.abs(x - steps.x) > steps.w / 2 || z > steps.z0) return 0;
+    const i = Math.min(steps.n, Math.floor((steps.z0 - z) / steps.run) + 1);
+    return i * steps.rise;
+  };
+  const hills = (x, z) => fbm(noise, x * 0.01, z * 0.01, 3) * 5 * smooth(30, 90, Math.hypot(x - spot.x, z - spot.z));
+  const height = (x, z) => {
+    if (indoor) return 0;
+    if (sea) { const d = z - shoreZ; return d < 0 ? d * 0.1 : Math.min(d * 0.03, 1.5) * smooth(0, 4, d) + hills(x, z) * smooth(20, 60, d); }
+    return hills(x, z);
+  };
+  const groundAt = (x, z) => height(x, z) + stepH(x, z);
+  const gtype = spec.ground?.type || 'grass', gcol = spec.ground?.color || { grass: '#5b7a3a', sand: '#d8c39a', stone: '#9a948a', tiles: '#b9b2a6', asphalt: '#3c3d40', wood: '#8a6a4a', dirt: '#7d6146' }[gtype] || '#888888';
+  const gc = new THREE.Color(gcol);
+  let terrain;
+  if (gtype === 'grass' || gtype === 'dirt' || gtype === 'sand') {
+    terrain = makeTerrain({
+      size: 600, seg: 180, height, offsetX: spot.x, offsetZ: spot.z,
+      ...(gtype === 'grass' ? { blend: { a: groundTex('grass.jpg', 160), b: groundTex('dirt_color.jpg', 160), normal: groundTex('dirt_normal.jpg', 160, false), mask: () => 0 } } : { detail: detailTexture(8, { scale: 18, contrast: 0.3, speck: 0.35 }) }),
+      color: (x, z) => {
+        const k = 0.85 + fbm(noise, x * 0.05 + 9, z * 0.05, 3) * 0.3;
+        if (sea && z < shoreZ + 3) { const wet = smooth(3, -0.5, z - shoreZ); return [gc.r * k * (1 - wet * 0.4) * 1.6, gc.g * k * (1 - wet * 0.4) * 1.6, gc.b * k * (1 - wet * 0.4) * 1.6]; }
+        return gtype === 'grass' ? [k, k, k * 0.95] : [gc.r * k * 1.6, gc.g * k * 1.6, gc.b * k * 1.6];
+      },
+    });
+    if (gtype !== 'grass') terrain.material.map && terrain.material.map.repeat.set(120, 120);
+  } else {
+    const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: gtype === 'asphalt' ? 0.4 : 0.85, map: surfaceTex(gtype === 'asphalt' ? 'plain' : gtype, gc, 3) });
+    mat.map.repeat.set(120, 120);
+    terrain = new THREE.Mesh(new THREE.PlaneGeometry(240, 240, 1, 1), mat); terrain.rotation.x = -Math.PI / 2; terrain.position.set(spot.x, 0, spot.z); terrain.receiveShadow = true;
+  }
+  terrain.userData.ground = true; scene.add(terrain);
+  const ray = [terrain], props = [];
+  let water = null;
+  if (sea) {
+    water = makeWater({ w: 3400, h: 3400, seg: 1, res: 1024, uWave: 0, uRipple: 0.8, uDistort: 0.03, uShallow: lin(0.16, 0.42, 0.42), uDeep: lin(0.02, 0.06, 0.1), uAmbient: P.hemi[0], uSunDir: sunDir, uSunColor: P.sunColor, uGlint: 20, uFogColor: P.fog[0], uFogDensity: P.fog[1], uShore: new THREE.Vector4(shoreZ, 0, 0, 1) });
+    water.position.y = 0.02; scene.add(water); ray.push(water);
+  }
+  // ---------- light
+  const lights = sunLights(scene, { dir: sunDir, K: est.kelvin || P.K, I: P.I, sky: P.hemi[0], ground: gc.clone().multiplyScalar(0.6), hemiI: P.hemi[1], center: spot.clone(), extent: 30 });
+  // ---------- where things go: bands behind the model and down each side, kept inside the camera's view
+  const viewHalf = (d) => d * est.tanH * 1.7 + 4;
+  const behind = (dist, depth) => { const z0 = spot.z - dist, z1 = z0 - depth; return () => { const z = z0 + (z1 - z0) * rnd(); return v3(spot.x + (rnd() * 2 - 1) * viewHalf(-z), 0, z); }; };
+  const side = (s, dist) => () => v3(spot.x + s * (dist + rnd() * 6), 0, spot.z + 8 - rnd() * 30);
+  const placer = (e) => e.where === 'left' ? side(-1, e.dist || 4) : e.where === 'right' ? side(1, e.dist || 4) : e.where === 'around' ? (() => { const a = rnd() * Math.PI * 2, r = (e.dist || 5) + rnd() * 14; return v3(spot.x + Math.cos(a) * r, 0, spot.z + Math.sin(a) * r); }) : behind(e.dist || 6, e.depth || 14);
+  const clearOfShot = (p) => Math.abs(p.x - spot.x) > 1.2 || p.z < spot.z - 1.2 || p.z > 1; // nothing on the model or the camera
+  const notInSea = (p) => !sea || p.z > shoreZ + 1.5;
+  const near = (p) => Math.hypot(p.x - spot.x, p.z - spot.z) < 22;
+  const treeSpots = [], bushSpots = [], flowerSpots = [], flowerCols = [], palmSpots = [];
+  for (const e of els) {
+    const pl = placer(e), amount = clamp(e.amount ?? 0.6, 0.1, 1), col = e.color ? new THREE.Color(e.color) : null;
+    if (e.kind === 'trees') for (let i = 0; i < Math.round(10 + amount * 40); i++) { const p = pl(); if (!clearOfShot(p) || !notInSea(p)) continue; p.y = groundAt(p.x, p.z) - 0.1; (e.style === 'palm' || spec.place === 'beach' ? palmSpots : treeSpots).push({ p, h: 5 + rnd() * 4 }); }
+    if (e.kind === 'bushes') for (let i = 0; i < Math.round(15 + amount * 50); i++) { const p = pl(); if (!clearOfShot(p) || !notInSea(p)) continue; p.y = groundAt(p.x, p.z); bushSpots.push({ p, s: 0.5 + rnd() * 0.6 }); }
+    if (e.kind === 'flowers' || e.kind === 'pots') {
+      const fc = col || new THREE.Color('#e98bb0');
+      for (let i = 0; i < Math.round(60 + amount * 300); i++) {
+        const p = e.where === 'front' ? v3(spot.x + (rnd() * 2 - 1) * 2.5, 0, spot.z + 0.6 + rnd() * Math.min(2.5, Dh * 0.6)) : pl();
+        if (!clearOfShot(p) && e.where !== 'front' || !notInSea(p)) continue;
+        if (e.where === 'front' && Math.abs(p.x - spot.x) < 0.5) continue;
+        p.y = groundAt(p.x, p.z) + 0.2 + rnd() * 0.25; flowerSpots.push(p); flowerCols.push(fc.clone().offsetHSL((rnd() - 0.5) * 0.04, 0, (rnd() - 0.5) * 0.15));
+      }
+    }
+  }
+  // far ring of simple trees so the horizon is not bare (outdoor greenery only)
+  if (!indoor && (has('trees') || gtype === 'grass')) for (let i = 0; i < 60; i++) { const a = rnd() * Math.PI * 2, r = 60 + rnd() * 120; const p = v3(spot.x + Math.cos(a) * r, 0, spot.z + Math.sin(a) * r); if (!notInSea(p)) continue; p.y = groundAt(p.x, p.z) - 0.2; treeSpots.push({ p, h: 7 + rnd() * 5, far: true }); }
+  let treeGroup = null, bushes = null, flowers = null;
+  if (treeSpots.length) { treeGroup = deciduousTrees(treeSpots.map(t => ({ p: t.p, h: t.h })), 21); scene.add(treeGroup); props.push(...treeGroup.children); }
+  for (const t of palmSpots) { const p = palm(Math.floor(rnd() * 100)); p.position.copy(t.p); p.rotation.y = rnd() * 6; scene.add(p); }
+  if (bushSpots.length) { bushes = instanced(jitterGeo(new THREE.IcosahedronGeometry(1, 1), 0.3, 4), new THREE.MeshStandardMaterial({ roughness: 0.9 }), bushSpots.map(b => ({ p: b.p.clone().setY(b.p.y + b.s * 0.4), s: v3(b.s, b.s * 0.8, b.s), ry: rnd() * 6 })), { colors: bushSpots.map(() => new THREE.Color().setHSL(0.26 + rnd() * 0.05, 0.5, 0.12 + rnd() * 0.06)) }); scene.add(bushes); props.push(bushes); }
+  if (flowerSpots.length) {
+    // a leafy clump under each few flowers, then the blooms
+    const leaves = flowerSpots.filter((_, i) => i % 3 === 0).map(p => ({ p: p.clone().setY(p.y - 0.15), s: v3(0.22, 0.16, 0.22), ry: rnd() * 6 }));
+    scene.add(instanced(jitterGeo(new THREE.IcosahedronGeometry(1, 1), 0.3, 6), new THREE.MeshStandardMaterial({ roughness: 0.9 }), leaves, { colors: leaves.map(() => new THREE.Color().setHSL(0.28, 0.45, 0.1 + rnd() * 0.05)), shadow: false }));
+    flowers = instanced(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshStandardMaterial({ roughness: 0.7 }), flowerSpots.map(p => ({ p, s: v3(0.06, 0.05, 0.06).multiplyScalar(0.8 + rnd() * 0.6) })), { colors: flowerCols, shadow: false }); scene.add(flowers); props.push(flowers);
+  }
+  // ---------- built things
+  const stdMat = (kind, color, rep = [1, 1], rough = 0.85) => { const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: rough, map: surfaceTex(kind, new THREE.Color(color), Math.floor(rnd() * 99)) }); m.map.repeat.set(...rep); return m; };
+  const addBox = (w, h, d, mat, x, y, z, ry = 0) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); m.rotation.y = ry; m.castShadow = m.receiveShadow = true; scene.add(m); props.push(m); ray.push(m); return m; };
+  if (steps) {
+    const mat = stdMat(stairs.style === 'wood' ? 'wood' : 'stone', stairs.color || '#a49d92', [steps.w / 1.2, 1]);
+    for (let i = 1; i <= steps.n; i++) addBox(steps.w, i * steps.rise, steps.run + 0.02, mat, steps.x, i * steps.rise / 2, steps.z0 - (i - 0.5) * steps.run);
+    // a landing at the top and low side walls with pots, like garden steps
+    const topZ = steps.z0 - steps.n * steps.run;
+    addBox(steps.w + 1.6, steps.n * steps.rise, 6, mat, steps.x, steps.n * steps.rise / 2, topZ - 3);
+    for (const s of [-1, 1]) addBox(0.35, steps.n * steps.rise + 0.5, steps.n * steps.run, stdMat('stone', stairs.color || '#a49d92', [1, 1]), steps.x + s * (steps.w / 2 + 0.18), (steps.n * steps.rise + 0.5) / 2, steps.z0 - steps.n * steps.run / 2);
+  }
+  for (const e of els) {
+    const col = e.color || '#d8d2c4';
+    if (e.kind === 'wall') {
+      const z = spot.z - (e.dist || 2.5), w = Math.max(10, viewHalf(-z) * 2.2), h = e.height || 2.6;
+      addBox(w, h, 0.3, stdMat(e.style === 'brick' ? 'brick' : e.style === 'stone' ? 'stone' : 'plain', col, [w / 3, h / 3]), spot.x, h / 2 + groundAt(spot.x, z), z);
+    }
+    if (e.kind === 'buildings') {
+      const n = Math.round(4 + (e.amount ?? 0.6) * 8), pl = placer({ ...e, dist: e.dist || 12, depth: 4 });
+      const win = canvasTexture(256, (g, s) => { g.fillStyle = '#fff'; g.fillRect(0, 0, s, s); for (let y = 0; y < 4; y++) for (let x = 0; x < 3; x++) { g.fillStyle = night && rnd() < 0.6 ? '#ffcf8a' : '#2c3440'; g.fillRect(28 + x * 76, 20 + y * 60, 40, 38); } });
+      for (let i = 0; i < n; i++) {
+        const p = pl(); if (!notInSea(p)) continue;
+        const w = 6 + rnd() * 6, h = 7 + rnd() * 14, m = new THREE.MeshStandardMaterial({ color: new THREE.Color(col).offsetHSL((rnd() - 0.5) * 0.08, 0, (rnd() - 0.5) * 0.2), map: win, roughness: 0.8, emissive: night ? 0xffffff : 0x000000, emissiveMap: night ? win : null, emissiveIntensity: night ? 0.6 : 0 });
+        m.map = win.clone(); m.map.needsUpdate = true; m.map.wrapS = m.map.wrapT = THREE.RepeatWrapping; m.map.repeat.set(w / 4, h / 3.2);
+        addBox(w, h, 6, m, p.x, h / 2 + groundAt(p.x, p.z) - 0.1, p.z, (e.where === 'left' || e.where === 'right') ? Math.PI / 2 : 0);
+      }
+    }
+    if (e.kind === 'fence' || e.kind === 'railing') {
+      const z = spot.z - (e.dist || 2), w = Math.max(8, viewHalf(-z) * 2), mat = new THREE.MeshStandardMaterial({ color: new THREE.Color(e.color || (e.kind === 'railing' ? '#2b2b2b' : '#8a6a4a')), roughness: 0.6, metalness: e.kind === 'railing' ? 0.5 : 0 });
+      for (let x = -w / 2; x <= w / 2; x += 1.2) addBox(0.07, 1.05, 0.07, mat, spot.x + x, 0.52 + groundAt(spot.x + x, z), z);
+      for (const y of [0.45, 1.0]) addBox(w, 0.05, 0.05, mat, spot.x, y + groundAt(spot.x, z), z);
+    }
+    if (e.kind === 'columns') {
+      const z = spot.z - (e.dist || 3), mat = stdMat('plain', col, [1, 2], 0.6);
+      for (let i = -3; i <= 3; i++) { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.32, e.height || 4, 20), mat); c.position.set(spot.x + i * 2.6, (e.height || 4) / 2, z); c.castShadow = c.receiveShadow = true; scene.add(c); props.push(c); ray.push(c); }
+    }
+    if (e.kind === 'bench') { const b = bench(); const x = spec.subjectOn === 'bench' ? spot.x : spot.x + 1.6; b.position.set(x, groundAt(x, spot.z), spot.z - 0.35); scene.add(b); props.push(b); }
+    if (e.kind === 'lamp-posts' || e.kind === 'lanterns') for (let i = 0; i < 6; i++) { const s = i % 2 ? 1 : -1, z = spot.z + 4 - Math.floor(i / 2) * 9, x = spot.x + s * 4.5; const l = lampPost({ on: night }); l.position.set(x, groundAt(x, z), z); scene.add(l); }
+    if (e.kind === 'lanterns') {
+      const lm = new THREE.MeshStandardMaterial({ color: 0xc8202a, emissive: 0xff3a20, emissiveIntensity: night ? 2.5 : 0.3, roughness: 0.6 });
+      for (let i = 0; i < 24; i++) { const x = spot.x - 6 + (i % 8) * 1.7, z = spot.z - 2 - Math.floor(i / 8) * 4; const m = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 8), lm); m.scale.y = 1.25; m.position.set(x, 3.4 + Math.sin(i) * 0.15, z); scene.add(m); }
+    }
+  }
+  // ---------- far: a low ridge for mountains, haze does the rest
+  if (has('mountains')) {
+    const ridge = makeTerrain({ size: 1600, seg: 90, offsetZ: spot.z - 700, height: (x, z) => Math.max(0, fbm(noise, x * 0.004, z * 0.004, 4) * 140 + 60) * smooth(-300, -500, z - spot.z), color: () => [0.36, 0.42, 0.4] });
+    scene.add(ridge);
+  }
+  // ---------- indoors: a room around the model with a bright window on the light's side
+  if (indoor) {
+    const wallMat = stdMat('plain', has('wall')?.color || '#e6ddd0', [4, 2], 0.9), back = spot.z - 3, side = Math.max(4, Dh * 0.9);
+    addBox(side * 2 + 4, 3.2, 0.2, wallMat, spot.x, 1.6, back);
+    for (const s of [-1, 1]) addBox(0.2, 3.2, Math.abs(back) + 6, wallMat, spot.x + s * (side + 2), 1.6, back / 2 + 3);
+    addBox(side * 2 + 4, 0.2, Math.abs(back) + 6, wallMat, spot.x, 3.3, back / 2 + 3);
+    const ws = Math.sin(est.light.az) >= 0 ? 1 : -1;
+    const glass = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.8), new THREE.MeshBasicMaterial({ color: lin(6, 6, 5.6) }));
+    glass.position.set(spot.x + ws * (side + 1.88), 1.7, spot.z); glass.rotation.y = -ws * Math.PI / 2; scene.add(glass);
+    const win = new THREE.RectAreaLight(kelvinColor(5600), 8, 2.4, 1.8); win.position.copy(glass.position); win.lookAt(spot.x, 1.2, spot.z); scene.add(win);
+    lights.sun.intensity *= 0.3;
+  }
+  return {
+    scene, sky, sceneEV: est.sceneEV, kelvin: est.kelvin, sunDir: night || indoor ? null : sunDir, sunLight: lights.sun, water, envGround: [gc.r * 0.5, gc.g * 0.5, gc.b * 0.5],
+    hdri: !night && !indoor && P.hdri ? { file: P.hdri[0], scale: P.hdri[1] } : null, judgeAs: night ? 'night' : null,
+    groundAt, bounds: { minX: spot.x - 40, maxX: spot.x + 40, minZ: spot.z - 40, maxZ: 30 },
+    walkable: (x, z) => !sea || z > shoreZ + 0.5,
+    spawn: { pos: v3(0, 0, 0), yaw: 0, pitch: est.pitch, height: est.k },
+    modelSpot: { pos: spot.clone().setY(groundAt(spot.x, spot.z)), yaw: 0 },
+    seat: est.sitting ? { pos: spot.clone().setY(groundAt(spot.x, spot.z)), yaw: Math.atan2(-spot.x, -spot.z), h: spec.subjectOn === 'bench' ? 0.46 : spec.subjectOn === 'stairs' ? steps?.rise * 2 || 0.32 : 0.42 } : null,
+    raycast: ray, horizon: sea ? { y: 0, far: true } : null, poi: [], motion: !!water,
+    // the circle around the model gets real trees, bushes and grass once they are generated; far stays simple
+    enhance: async () => {
+      const add = [], proxy = [];
+      const nearTrees = treeSpots.filter(t => !t.far && near(t.p)).map(t => ({ p: t.p, h: t.h * 1.25 }));
+      if (nearTrees.length) add.push(await forest(nearTrees, [['Ash Medium', 11], ['Oak Medium', 23], ['Aspen Medium', 9]], 5));
+      const nb = bushSpots.filter(b => near(b.p)).map(b => ({ p: b.p, h: 0.9 + b.s * 1.6 }));
+      if (nb.length) { add.push(await forest(nb, [['Bush 1', 3], ['Bush 2', 8], ['Bush 3', 5]], 9)); }
+      if (gtype === 'grass') add.push(await grassField({ count: 16000, area: { x0: spot.x - 18, x1: spot.x + 18, z0: spot.z - 18, z1: Math.min(6, spot.z + 14) }, place: (x, z) => (stepH(x, z) > 0 || Math.hypot(x - spot.x, z - spot.z) < 0.6 ? null : height(x, z)), scale: [0.18, 0.38] }));
+      if (treeGroup) proxy.push(treeGroup); if (bushes) proxy.push(bushes);
+      return { add, proxy };
+    },
   };
 }
 

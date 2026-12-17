@@ -2,9 +2,9 @@ import * as THREE from 'three';
 import { clamp, lerp, el, fmtShutter, fmtN, kelvinLinear, wbGains, estimateKelvin, nearestIndex, drawToCanvas } from './util.js';
 import { DEVICES, STYLES, WB_PRESETS, EV_COMP, AP_STOPS, MODE_NAMES, defaultSettings, optics, verticalFov, resolveExposure, shakeRate } from './devices.js';
 import { PhotoPipeline } from './render.js';
-import { buildScene, SCENES, STUDIO_LIGHTS, applyEnvironment, applySky, registerPhotoScene, hasPhotoScene } from './scenes.js';
+import { buildScene, SCENES, STUDIO_LIGHTS, applyEnvironment, applySky, registerMapScene, hasMapScene } from './scenes.js';
 import { MAX_PHOTOS, readCollection, panorama, shrink, decodeAll, listCollections, saveCollection, deleteCollection } from './photoscene.js';
-import { analyseTarget, paintOut, refObjectives, refHints, recipeSettings, toFrame, cropLike, likeness, poseLike, readOutfit, EYE_H } from './recreate.js';
+import { analyseTarget, refObjectives, refHints, recipeSettings, toFrame, cropLike, likeness, poseLike, readOutfit, guessMap, describeMap, EYE_H } from './recreate.js';
 import { Character, PRESET_MODELS } from './character.js';
 import { PRESET_POSES, POSE_SHORT_GUIDE } from './poses.js';
 import { LEVELS, FREE_LEVELS, HINT_COST, STAR_AT, SPOT_HINT } from './levels.js';
@@ -221,6 +221,7 @@ function aimAtModel() {
 }
 function placePlayer(sp) {
   G.player.pos.copy(sp.pos); G.player.yaw = sp.yaw; G.player.pitch = sp.pitch; G.player.roll = 0; G.player.tripod = false;
+  if (sp.height != null) G.player.height = sp.height;
 }
 function updateCamera() {
   const p = G.player, S = G.scene;
@@ -241,8 +242,8 @@ function isUnlocked(l) {
 function startLevel(id) {
   const L = levelById(id); if (!L) return;
   // a level from the player's own photo is rebuilt from the stored file and the AI's reading of it
-  if (L.ref && !hasPhotoScene(L.scene)) {
-    toast('Đang dựng bối cảnh từ ảnh gốc…', 1800);
+  if (L.ref && !hasMapScene(L.scene)) {
+    toast('Đang dựng bản đồ 3D từ ảnh gốc…', 2200);
     prepareRefScene(L).then(() => startLevel(id)).catch(e => { console.error(e); toast('Không mở được ảnh này: ' + (e.message || e)); });
     return;
   }
@@ -266,7 +267,7 @@ function startLevel(id) {
   G.model.root.visible = G.modelState.visible;
   G.model.walking = G.modelState.walking;
   calibrate();
-  if (L.model) aimAtModel();
+  if (L.model && !L.ref) aimAtModel();
   G.af = { point: { x: 0.5, y: 0.5 }, target: st().focusDist, lock: null, ok: false, beeped: false, meterPoint: null };
   if (L.model) { const kp = G.model.keypoints(); st().focusDist = cam.position.distanceTo(kp.eyeL); G.af.target = st().focusDist; }
   else { st().focusDist = 12; G.af.target = 12; }
@@ -1231,7 +1232,7 @@ function analyse(shot, { s, o, ex, K, tExp, omega, shakePx, t0, P }) {
 function refBlurTarget(ref) {
   const s = { ...defaultSettings('canon'), ...recipeSettings(ref, 'canon', 1.5) }, o = optics(s);
   s.focusDist = ref.D;
-  return cocOf(s, o, Math.max(o.nMin, s.N))(40);
+  return cocOf(s, o, Math.max(o.nMin, s.N))(G.scene?.backdropDist ?? 40);
 }
 // the model's pose in a shot against the person's pose in the reference (MoveNet on the matching crop)
 async function refPoseCheck(A, shot) {
@@ -1677,9 +1678,8 @@ function showObjectives() {
   const c = el('div', { style: { display: 'flex', flexDirection: 'column', gap: '12px' } },
     L.ref && L.refUrl ? el('img', { class: 'ref-img', src: L.refUrl, alt: 'Ảnh gốc cần chụp lại' }) : null,
     el('p', { style: { margin: 0 }, text: L.brief }),
-    L.ref ? el('details', {}, el('summary', { text: 'AI đoán ảnh gốc được chụp thế nào (xem là lộ đáp án)' }), el('ul', { class: 'objectives' }, ...L.ref.lines.map(t => el('li', { text: t })), L.ref.outfit ? el('li', { text: `Trang phục: ${L.ref.outfit.text}` }) : null)) : null,
+    L.ref ? el('details', {}, el('summary', { text: 'AI đoán ảnh gốc được chụp thế nào (xem là lộ đáp án)' }), el('ul', { class: 'objectives' }, ...L.ref.lines.map(t => el('li', { text: t })), L.ref.outfit ? el('li', { text: `Trang phục: ${L.ref.outfit.text}` }) : null, ...(L.ref.map ? describeMap(L.ref.map).map(t => el('li', { text: t })) : []))) : null,
     L.ref?.person ? el('div', { class: 'row', style: { justifyContent: 'flex-start', gap: '8px', flexWrap: 'wrap' } },
-      tog('Mặt giống ảnh (mẫu tả thực)', L.useFace !== false, (ev) => { L.useFace = L.useFace === false; ev.currentTarget.setAttribute('aria-pressed', String(L.useFace)); refFace(); }),
       L.ref.outfit ? tog('Mặc giống ảnh', L.useOutfit !== false, (ev) => { L.useOutfit = L.useOutfit === false; ev.currentTarget.setAttribute('aria-pressed', String(L.useOutfit)); G.modelState.outfit = L.useOutfit ? { ...L.ref.outfit } : (getSave().outfit || { id: 'goc', colors: null, hat: 'none' }); dressModel(G.model, G.modelState.outfit); }) : null) : null,
     L.objectives.length ? el('ul', { class: 'objectives' }, ...L.objectives.map(o => el('li', { text: o.text }))) : el('p', { class: 'muted', text: 'Không có nhiệm vụ cụ thể.' }),
     el('p', { class: 'note', text: L.objectives.length ? 'Thang điểm: Nhiệm vụ 32 · Bố cục 17 · Hậu cảnh 14 · Phơi sáng 14 · Độ nét 14 · Ánh sáng & màu 9. Có bộ học AI thì Gu AI chiếm 15%.' : 'Thang điểm: Bố cục 26 · Phơi sáng 21 · Độ nét 21 · Hậu cảnh 18 · Ánh sáng & màu 14. Có bộ học AI thì Gu AI chiếm 15%.' }),
@@ -1802,11 +1802,11 @@ export function topName(t) { return { tshirt: 'áo thun', shirt: 'sơ mi', jacke
 function refLevel(c, t, k) {
   const est = t.est, n = c.files.length;
   return {
-    id: 'ref-' + t.id, scene: 'photo:' + t.id, cat: est.person ? 'portrait' : 'landscape', ref: est, refSet: c, refIndex: k,
+    id: 'ref-' + t.id, scene: 'map:' + t.id, cat: est.person ? 'portrait' : 'landscape', ref: est, refSet: c, refIndex: k,
     title: `Chụp lại: ${c.name}${n > 1 ? ` · ${k + 1}/${n}` : ''}`, cover: t.cover,
     // a photo of a real person is recreated with a realistic model; the drawer can swap it
     model: est.person ? 'g3-mai' : null, pose: est.person ? 'ref-' + t.id : 'stand',
-    sceneInfo: { name: c.name, sub: est.kindName, tone: ['#8a8578', '#2a2a2c'] },
+    sceneInfo: { name: c.name, sub: est.map ? describeMap(est.map)[0].replace('Khung cảnh: ', '') : est.kindName, tone: ['#8a8578', '#2a2a2c'] },
     brief: est.person ? 'Chụp lại tấm ảnh bạn đưa vào: tìm đúng chỗ đứng, tầm máy, tiêu cự và khẩu độ để ra bức ảnh giống ảnh gốc nhất.' : 'Chụp lại tấm phong cảnh bạn đưa vào: cùng góc nhìn, cùng đường chân trời, cùng tông màu.',
     objectives: refObjectives(est), hints: refHints(est),
   };
@@ -1819,7 +1819,7 @@ function setRefLevels(list) {
   });
 }
 function refPose(c, t, k) {
-  return { ...t.est.pose, id: 'ref-' + t.id, group: 'ref', name: `Dáng trong "${c.name}"${c.files.length > 1 ? ' ' + (k + 1) : ''}`, best: 'Học từ ảnh bạn đưa vào',
+  return { ...t.est.pose, seat: !!t.est.sitting, id: 'ref-' + t.id, group: 'ref', name: `Dáng trong "${c.name}"${c.files.length > 1 ? ' ' + (k + 1) : ''}`, best: 'Học từ ảnh bạn đưa vào',
     guide: ['MoveNet tìm 17 khớp cơ thể trong ảnh, AI dựng lại góc của từng khớp rồi chép sang mẫu 3D.', 'Dùng được cho mọi mẫu và mọi bối cảnh, không chỉ màn chụp lại.'] };
 }
 async function reloadRefLevels() { setRefLevels(await listCollections()); if (G.screen === 'menu') renderMenu(); }
@@ -1829,32 +1829,19 @@ async function readTarget(img, onStatus) {
   try { await loadPoseModel(onStatus); kps = await detectPose(img); } catch (e) { console.warn('MoveNet', e); }
   const est = analyseTarget(img, kps);
   if (est.person) est.outfit = readOutfit(img, est.kps, est.headFrac);
+  est.map = guessMap(img, est);
   return { est, cover: drawToCanvas(img, 480, 320).toDataURL('image/jpeg', 0.8), movenet: !!kps };
 }
 async function prepareRefScene(L) {
-  const c = L.refSet, imgs = await decodeAll(c.files);
-  // every photo of the set loses its person; the others fill the world outside the reference's frame
-  const painted = imgs.map((im, i) => paintOut(im, c.targets[i].est));
-  const fillReading = readCollection(painted);
-  const fill = panorama(painted, fillReading, 2048);
-  const soft = document.createElement('canvas'); soft.width = fill.width; soft.height = fill.height;
-  const sg = soft.getContext('2d'); sg.filter = 'blur(18px)'; sg.drawImage(fill, 0, 0);
-  const e = L.ref;
-  const reading = { ...fillReading, kind: e.kind, kindName: e.kindName, sceneEV: e.sceneEV, kelvin: e.kelvin, sky: e.sky, ground: e.ground, hemiI: e.hemiI, sun: { ...e.light, I: e.sunI }, lum: e.lum };
-  registerPhotoScene(L.scene, { canvas: soft, reading, meta: L.sceneInfo, ref: { image: painted[L.refIndex], est: e } });
+  const c = L.refSet, e = L.ref;
+  const imgs = await decodeAll([c.files[L.refIndex]]), img = imgs[0];
+  // readings saved before clothes or the place were read get them now
+  let changed = false;
+  if (e.person && (!e.outfit || !('hair' in e.outfit))) { e.outfit = readOutfit(img, e.kps, e.headFrac); changed = true; }
+  if (!e.map) { e.map = guessMap(img, e); changed = true; }
+  if (changed) saveCollection(c);
+  registerMapScene(L.scene, { spec: e.map, est: e, meta: L.sceneInfo });
   L.refUrl ||= URL.createObjectURL(c.files[L.refIndex]);
-  if (e.person) {
-    const fc = drawToCanvas(imgs[L.refIndex], 1600, 1600);
-    L.refFaceTex = new THREE.CanvasTexture(fc); L.refFaceTex.colorSpace = THREE.SRGBColorSpace;
-    // where the photo differs from its painted-out version is the person: only that part goes onto the model
-    const mw = 400, a = drawToCanvas(imgs[L.refIndex], mw, mw), b = drawToCanvas(painted[L.refIndex], a.width, a.height);
-    const da = a.getContext('2d').getImageData(0, 0, a.width, a.height).data, db = b.getContext('2d').getImageData(0, 0, a.width, a.height).data;
-    const pm = new Float32Array(a.width * a.height);
-    for (let i = 0; i < pm.length; i++) { const d = Math.max(Math.abs(da[i * 4] - db[i * 4]), Math.abs(da[i * 4 + 1] - db[i * 4 + 1]), Math.abs(da[i * 4 + 2] - db[i * 4 + 2])); pm[i] = clamp((d - 14) / 26, 0, 1); }
-    L.refPerson = { w: a.width, h: a.height, d: pm };
-    // readings saved before clothes were read get them now
-    if (!e.outfit || !('hair' in e.outfit)) { e.outfit = readOutfit(imgs[L.refIndex], e.kps, e.headFrac); saveCollection(c); }
-  }
 }
 // sets saved before per-photo readings existed are read once when the game opens
 async function upgradeOldSets() {
@@ -1885,9 +1872,9 @@ function similarity2D(src, dst) {
 }
 function refFace() {
   const L = G.level, M = G.model, e = L?.ref;
-  if (!e?.person || !M || !L.refFaceTex) return;
+  if (!e?.person || !M) return;
   clearFace(M);
-  if (L.useFace === false || !M.params?.real || !M.wardrobe) return;
+  if (!M.params?.real || !M.wardrobe) return;
   modelTick(G.time, 0); modelTick(G.time, 0);
   const R = M.wardrobe(), skin = R.skin, n = skin.geometry.attributes.position.count;
   const C = new THREE.Vector3(0, EYE_H[e.k], 0), cp = Math.cos(e.pitch), sp = Math.sin(e.pitch), a = e.aspect;
@@ -1896,6 +1883,7 @@ function refFace() {
   const kp = M.keypoints(), pairs = [];
   for (const [mk, ri] of [['eyeL', 1], ['eyeR', 2], ['nose', 0]]) { const p = proj(kp[mk]), q = e.kps[ri]; if (p && q?.score > 0.3) pairs.push([p, { x: q.x * a, y: q.y }]); }
   if (pairs.length < 2) return;
+  const withFace = L.useFace === true && L.refFaceTex;
   const T = similarity2D(pairs.map(p => p[0]), pairs.map(p => p[1]));
   const faceC = T(proj(kp.eyeL.clone().add(kp.eyeR).multiplyScalar(0.5)) || { x: 0, y: 0 }), rad = e.headFrac * 0.95;
   // posed positions and normals of the head (and the top of the neck) as the camera sees them
@@ -1928,7 +1916,7 @@ function refFace() {
   // only the person's pixels, softened over a few texels
   const pm = L.refPerson, at = (u, w) => { if (!pm) return 1; let s = 0, c = 0; const x0 = Math.round(u * (pm.w - 1)), y0 = Math.round(w * (pm.h - 1)); for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const x = x0 + dx, y = y0 + dy; if (x < 0 || y < 0 || x >= pm.w || y >= pm.h) continue; s += pm.d[y * pm.w + x]; c++; } return c ? s / c : 0; };
   for (let i = 0; i < n; i++) if (alpha[i] > 0) alpha[i] *= sm(0.25, 0.75, at(uv[i * 2], 1 - uv[i * 2 + 1]));
-  faceDecal(M, { uv, alpha, texture: L.refFaceTex, scale: G.scene.photoScale || 1 });
+  if (withFace) faceDecal(M, { uv, alpha, texture: L.refFaceTex, scale: G.scene.photoScale || 1 });
   // the model's own hair (dark in its texture) takes the person's hair colour underneath
   const hairHex = e.outfit?.hair, map = skin.material?.map?.image;
   if (hairHex && map) {
@@ -2022,7 +2010,7 @@ function showRefModal() {
       rows.append(el('div', { class: 'ref-row' },
         el('img', { src: URL.createObjectURL(blobs[i]), alt: `Ảnh ${i + 1}` }),
         el('div', { class: 'grow' }, el('b', { text: `Ảnh ${i + 1}: ${r.est.person ? 'có người, AI đã học dáng' : r.movenet ? 'không thấy người (phong cảnh)' : 'không nạp được MoveNet, coi như phong cảnh'}` }),
-          el('ul', { class: 'objectives' }, ...lines.slice(0, lines.length - 1).map(t => el('li', { text: t })), r.est.outfit ? el('li', { text: `Trang phục: ${r.est.outfit.text}, màu ${r.est.outfit.colors.join(' / ')}` }) : null)),
+          el('ul', { class: 'objectives' }, ...lines.slice(0, lines.length - 1).map(t => el('li', { text: t })), r.est.outfit ? el('li', { text: `Trang phục: ${r.est.outfit.text}, màu ${r.est.outfit.colors.join(' / ')}` }) : null, ...(r.est.map ? describeMap(r.est.map).map(t => el('li', { text: t })) : []))),
         el('button', { class: 'btn small', onclick: () => { files.splice(i, 1); onFiles([]); }, text: 'Bỏ' })));
     }
     status.textContent = `AI đã đọc ${imgs.length} ảnh. Mỗi ảnh thành một màn "Chụp lại"; dáng người trong ảnh được thêm vào thư viện tư thế.`;

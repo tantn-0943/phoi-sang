@@ -46,11 +46,14 @@ export function analyseTarget(img, kps) {
     const pitch = el - Math.atan((0.5 - eye.y) * 2 * tanV);
     const az = Math.atan((eye.x - 0.5) * 2 * tanV * aspect);
     const Dh = D * Math.cos(el);
+    // sitting: thighs nearer horizontal than vertical in the picture
+    const legs = [[11, 13], [12, 14]].filter(([a, b]) => ok(a) && ok(b));
+    const sitting = legs.length > 0 && legs.every(([a, b]) => Math.abs(kps[b].y - kps[a].y) < Math.abs(kps[b].x - kps[a].x) * aspect * 0.9);
     const { kp3, away } = liftTo3D(kps, W, H);
     const pose = retarget(kp3);
     pose.yawOffset = away ? 180 : 0;
     pose.lookCamera = !away && ok(1) && ok(2);
-    Object.assign(est, { eye, headFrac, framing, F, N, D, hEst: h, k, pitch, az, spot: [Math.sin(az) * Dh, -Math.cos(az) * Dh], pose, away, kps: kps.map(p => ({ x: +p.x.toFixed(4), y: +p.y.toFixed(4), score: +p.score.toFixed(3) })) });
+    Object.assign(est, { eye, headFrac, framing, F, N, D, hEst: h, k, pitch, az, spot: [Math.sin(az) * Dh, -Math.cos(az) * Dh], pose, away, sitting, kps: kps.map(p => ({ x: +p.x.toFixed(4), y: +p.y.toFixed(4), score: +p.score.toFixed(3) })) });
     est.light = lightFrom(img, est, light, tanV);
   } else {
     const F = strong ? 50 : 24;
@@ -167,7 +170,7 @@ export function likeness(a, b) {
 // ------------------------------------------------------------------ painting the person out
 // A body-shaped mask from the keypoints, filled by push-pull from the pixels around it. The 3D model stands
 // on that spot, so the patch only has to be plausible at its edges.
-function personMask(kps, W, H, headFrac) {
+function personMask(kps, W, H, headFrac, skirt) {
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d'); g.fillStyle = g.strokeStyle = '#fff'; g.lineCap = g.lineJoin = 'round';
   const hp = headFrac * H;
@@ -175,6 +178,14 @@ function personMask(kps, W, H, headFrac) {
   const seg = (a, b, w) => { const p = P(a), q = P(b); if (!p || !q) return; g.lineWidth = w; g.beginPath(); g.moveTo(...p); g.lineTo(...q); g.stroke(); };
   const poly = (ids, w) => { const ps = ids.map(P).filter(Boolean); if (ps.length < 3) return; g.lineWidth = w; g.beginPath(); ps.forEach((p, i) => (i ? g.lineTo(...p) : g.moveTo(...p))); g.closePath(); g.fill(); g.stroke(); };
   poly([5, 6, 12, 11], hp * 0.7); poly([11, 12, 14, 13], hp * 0.55);
+  // a skirt or dress spreads well past the legs: a flared trapezoid from the hips to the lowest leg point
+  if (skirt) {
+    const hl = P(11), hr = P(12), low = [15, 16, 13, 14].map(P).filter(Boolean);
+    if (hl && hr && low.length) {
+      const y1 = Math.max(...low.map(p => p[1])) + hp * 0.3, cx = (hl[0] + hr[0]) / 2, hw = Math.abs(hl[0] - hr[0]) / 2 + hp * 0.5, bw = hw + (y1 - hl[1]) * 0.45;
+      g.beginPath(); g.moveTo(cx - hw, Math.min(hl[1], hr[1])); g.lineTo(cx + hw, Math.min(hl[1], hr[1])); g.lineTo(cx + bw, y1); g.lineTo(cx - bw, y1); g.closePath(); g.fill();
+    }
+  }
   for (const [a, b] of [[5, 7], [7, 9], [6, 8], [8, 10]]) seg(a, b, hp * 0.62);
   for (const [a, b] of [[11, 13], [13, 15], [12, 14], [14, 16]]) seg(a, b, hp * 0.8);
   const eye = [1, 2].map(P).filter(Boolean), head = eye.length ? [eye.reduce((s, p) => s + p[0], 0) / eye.length, eye.reduce((s, p) => s + p[1], 0) / eye.length] : P(0);
@@ -221,7 +232,7 @@ export function paintOut(img, est, maxW = 2048) {
   const full = drawToCanvas(img, maxW, maxW);
   if (!est.person || !est.kps) return full;
   const W = full.width, H = full.height;
-  const mask = personMask(est.kps, W, H, est.headFrac);
+  const mask = personMask(est.kps, W, H, est.headFrac, est.outfit?.custom && (est.outfit.custom.dress || est.outfit.custom.bottom === 'skirt'));
   const sw = Math.min(360, W), sh = Math.round(H * sw / W);
   const small = drawToCanvas(full, sw, sh), ms = drawToCanvas(mask, sw, sh);
   const d = small.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, sw, sh), m = ms.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, sw, sh).data;
@@ -320,6 +331,90 @@ export function readOutfit(img, kps, headFrac) {
     o.dress ? `váy liền ${{ mini: 'ngắn', knee: 'ngang gối', midi: 'quá gối', ankle: 'dài' }[o.len]}` : o.bottom === 'skirt' ? `chân váy ${{ mini: 'ngắn', knee: 'ngang gối', midi: 'quá gối', ankle: 'dài' }[o.len]}` : o.bottom === 'shorts' ? 'quần short' : o.denim ? 'quần jean' : 'quần dài'];
   // hair: the darkest of a few samples above the forehead
   let hair = null;
-  if (eye) for (const [dx, dy] of [[0, -0.62], [-0.3, -0.5], [0.3, -0.5], [0, -0.75]]) { const c = med({ x: eye.x + dx * hp, y: eye.y + dy * hp }, hp * 0.07); if (c && !isSkin(c) && (!hair || c[0] + c[1] + c[2] < hair[0] + hair[1] + hair[2])) hair = c; }
+  if (eye) for (const [dx, dy] of [[0, -0.34], [-0.22, -0.26], [0.22, -0.26], [0, -0.42]]) { const c = med({ x: eye.x + dx * hp, y: eye.y + dy * hp }, hp * 0.07); if (c && !isSkin(c) && (!hair || c[0] + c[1] + c[2] < hair[0] + hair[1] + hair[2])) hair = c; }
   return { id: 'custom', custom: o, colors: [hex(c1), hex(c2)], hair: hair ? hex(hair) : null, hat: 'none', text: o.dress ? words[1] + (o.sleeve === 1 ? ' tay dài' : o.sleeve === 0 ? ' không tay' : ' tay ngắn') : words.join(' + ') };
+}
+
+// ------------------------------------------------------------------ guessing the place, for building a 3D map
+// Without a vision model (playing locally) the place is read from colour and structure outside the person:
+// greenery above (trees) or low (bushes), saturated blossoms, a flat blue band under the horizon (sea), grey
+// vertical structure (buildings or a wall), evenly repeating horizontal edges (steps), and the ground's colour.
+export function guessMap(img, est, opts = {}) {
+  const c = drawToCanvas(img, 200, 200), W = c.width, H = c.height;
+  const d = c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, W, H).data;
+  // the person's box, kept out of every count
+  let box = null;
+  if (est.person && est.kps) {
+    const ps = est.kps.filter(p => p.score > 0.3);
+    const x0 = Math.min(...ps.map(p => p.x)), x1 = Math.max(...ps.map(p => p.x)), y0 = Math.min(...ps.map(p => p.y)), y1 = Math.max(...ps.map(p => p.y));
+    const pad = est.headFrac * 0.9;
+    box = { x0: x0 - pad / est.aspect, x1: x1 + pad / est.aspect, y0: y0 - pad * 1.2, y1: Math.min(1, y1 + pad * 0.5) };
+  }
+  const inPerson = (u, v) => box && u > box.x0 && u < box.x1 && v > box.y0 && v < box.y1;
+  const hsl = (r, g, b) => { r /= 255; g /= 255; b /= 255; const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2; if (mx === mn) return [0, 0, l]; const dd = mx - mn, s = l > 0.5 ? dd / (2 - mx - mn) : dd / (mx + mn); let h = mx === r ? (g - b) / dd + (g < b ? 6 : 0) : mx === g ? (b - r) / dd + 2 : (r - g) / dd + 4; return [h * 60, s, l]; };
+  const hy = est.hy ?? 0.5;
+  const zone = (v0, v1) => ({ n: 0, green: 0, flower: 0, fl: [0, 0, 0], grey: 0, blue: 0, rgb: [0, 0, 0], tex: 0, v0, v1 });
+  const Z = { top: zone(0, 0.3), mid: zone(0.3, 0.7), low: zone(0.7, 1), sea: zone(hy, Math.min(1, hy + 0.12)) };
+  let vEdge = 0, hEdge = 0, nE = 0;
+  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+    const u = x / W, v = y / H; if (inPerson(u, v)) continue;
+    const i = (y * W + x) * 4, r = d[i], g = d[i + 1], b = d[i + 2], [h, s, l] = hsl(r, g, b);
+    const L = (k) => (d[k] * 0.3 + d[k + 1] * 0.59 + d[k + 2] * 0.11);
+    const gx = Math.abs(L(i + 4) - L(i - 4)), gy = Math.abs(L(i + W * 4) - L(i - W * 4));
+    if (v > 0.15 && v < 0.85) { vEdge += gx > 30 && gy < 12 ? 1 : 0; hEdge += gy > 30 && gx < 12 ? 1 : 0; nE++; }
+    for (const z of Object.values(Z)) {
+      if (v < z.v0 || v >= z.v1) continue;
+      z.n++; z.rgb[0] += r; z.rgb[1] += g; z.rgb[2] += b;
+      if (h > 65 && h < 170 && s > 0.18 && l > 0.08 && l < 0.75) z.green++;
+      if (s > 0.42 && l > 0.35 && l < 0.88 && (h > 285 || h < 22 || (h > 38 && h < 62))) { z.flower++; z.fl[0] += r; z.fl[1] += g; z.fl[2] += b; }
+      if (s < 0.16) z.grey++;
+      if (b > r + 12 && b >= g - 8 && s > 0.12) z.blue++;
+      z.tex += gx + gy;
+    }
+  }
+  const f = (z, k) => z.n ? z[k] / z.n : 0, mean = (z) => z.rgb.map(v => Math.round(v / Math.max(z.n, 1)));
+  const hex = (c) => '#' + c.map(v => clamp(Math.round(v), 0, 255).toString(16).padStart(2, '0')).join('');
+  // steps: horizontal edges that repeat at a steady spacing in the lower half
+  const prof = new Float32Array(H);
+  for (let y = 1; y < H - 1; y++) { let s = 0, n = 0; for (let x = 0; x < W; x++) { if (inPerson(x / W, y / H)) continue; const i = (y * W + x) * 4, j = i + W * 4, k = i - W * 4; s += Math.abs(d[j] + d[j + 1] + d[j + 2] - d[k] - d[k + 1] - d[k + 2]); n++; } prof[y] = n ? s / n : 0; }
+  let stairs = 0;
+  { const y0 = Math.floor(H * 0.45), seg = prof.slice(y0), m = seg.reduce((a, b) => a + b, 0) / seg.length, z = seg.map(v => v - m);
+    const den = z.reduce((a, b) => a + b * b, 0) || 1;
+    for (let lag = Math.round(H * 0.03); lag <= Math.round(H * 0.12); lag++) { let s = 0; for (let i = 0; i + lag < z.length; i++) s += z[i] * z[i + lag]; stairs = Math.max(stairs, s / den); } }
+  const time = est.kind === 'night' ? 'night' : est.kind === 'golden' ? 'golden' : est.kind === 'overcast' ? 'overcast' : est.kind === 'indoor' ? 'indoor' : 'day';
+  const skyish = est.kind !== 'indoor';
+  const els = [];
+  const seaSmooth = Z.sea.n && Z.sea.tex / Z.sea.n < 9;
+  const sea = est.hy != null && skyish && f(Z.sea, 'green') < 0.2 && (f(Z.sea, 'blue') > 0.45 || seaSmooth);
+  if (sea) els.push({ kind: 'sea', where: 'behind', dist: 10 });
+  const gTop = f(Z.top, 'green') + f(Z.mid, 'green') * 0.6, gLow = f(Z.mid, 'green') + f(Z.low, 'green') * 0.5;
+  if (gTop > 0.12) els.push({ kind: 'trees', where: 'behind', dist: est.bokeh > 0.8 ? 10 : 6, amount: clamp(gTop * 2, 0.3, 1) });
+  if (gLow > 0.15) els.push({ kind: 'bushes', where: 'behind', dist: 3, amount: clamp(gLow * 2, 0.3, 1) });
+  const flowers = f(Z.mid, 'flower') + f(Z.low, 'flower');
+  if (flowers > 0.04) { const n = Z.mid.flower + Z.low.flower || 1; els.push({ kind: 'flowers', where: f(Z.low, 'flower') > f(Z.mid, 'flower') ? 'front' : 'behind', dist: 2, amount: clamp(flowers * 5, 0.3, 1), color: hex([0, 1, 2].map(k => (Z.mid.fl[k] + Z.low.fl[k]) / n)) }); }
+  const vert = nE ? vEdge / nE : 0, horiz = nE ? hEdge / nE : 0;
+  const greyMid = f(Z.mid, 'grey') + f(Z.top, 'grey') * 0.5;
+  // steps, walls and buildings are left to a vision model: from pixels alone paths and waves look like steps
+  if (opts.structures && !sea && stairs > 0.5 && horiz > 0.025 && f(Z.low, 'green') < 0.25) els.push({ kind: 'stairs', where: 'behind', dist: 1.2, steps: 9, color: hex(mean(Z.low)) });
+  if (opts.structures && !sea && greyMid > 0.35 && vert > 0.012) els.push(skyish ? { kind: 'buildings', where: 'behind', dist: 14, amount: 0.7, color: hex(mean(Z.mid)) } : { kind: 'wall', where: 'behind', dist: 2.5, color: hex(mean(Z.mid)), style: vert > 0.03 ? 'brick' : 'plain' });
+  if (time === 'night') els.push({ kind: 'lamp-posts', where: 'around' }, ...(f(Z.top, 'flower') > 0.02 ? [{ kind: 'lanterns', where: 'behind' }] : []));
+  // ground from the bottom band
+  const [gh, gs, gl] = hsl(...mean(Z.low));
+  const gtype = sea && gl > 0.3 ? 'sand' : f(Z.low, 'green') > 0.3 ? 'grass' : est.kind === 'indoor' ? 'wood' : gs < 0.12 ? (gl < 0.25 ? 'asphalt' : 'stone') : gh > 30 && gh < 60 && gl > 0.55 ? 'sand' : 'dirt';
+  const place = est.kind === 'indoor' ? 'room' : sea ? 'beach' : els.some(e => e.kind === 'stairs') ? 'stairs' : els.some(e => e.kind === 'buildings') ? 'street' : gTop > 0.12 || gLow > 0.15 ? 'park' : 'open';
+  const subjectOn = els.some(e => e.kind === 'stairs') && est.person && est.sitting ? 'stairs' : 'ground';
+  const spec = { place, time, ground: { type: gtype, color: hex(mean(Z.low)) }, elements: els, subjectOn, seed: Math.floor(Math.random() * 1000), by: 'máy' };
+  spec.lines = describeMap(spec);
+  return spec;
+}
+const PLACE_TXT = { beach: 'bãi biển', park: 'công viên, vườn cây', garden: 'vườn hoa', stairs: 'bậc thang', street: 'phố', room: 'trong nhà', cafe: 'quán cà phê', studio: 'studio', lake: 'hồ', field: 'cánh đồng', open: 'khoảng trống ngoài trời' };
+const EL_TXT = { sea: 'biển', lake: 'hồ', trees: 'cây', bushes: 'bụi cây', flowers: 'hoa', stairs: 'bậc thang', wall: 'tường', buildings: 'nhà cửa', fence: 'hàng rào', railing: 'lan can', columns: 'cột', bench: 'ghế', 'lamp-posts': 'cột đèn', lanterns: 'đèn lồng', mountains: 'núi', pots: 'chậu hoa' };
+const WHERE_TXT = { behind: 'phía sau', left: 'bên trái', right: 'bên phải', front: 'phía trước', around: 'xung quanh' };
+const GROUND_TXT = { grass: 'cỏ', sand: 'cát', stone: 'đá', tiles: 'gạch lát', asphalt: 'đường nhựa', wood: 'sàn gỗ', dirt: 'đất' };
+const TIME_TXT = { day: 'ban ngày', golden: 'giờ vàng', overcast: 'trời râm', night: 'ban đêm', indoor: 'trong nhà' };
+export function describeMap(spec) {
+  return [
+    `Khung cảnh: ${PLACE_TXT[spec.place] || spec.place}, ${TIME_TXT[spec.time] || spec.time}, nền ${GROUND_TXT[spec.ground?.type] || spec.ground?.type}${spec.by ? ` (${spec.by === 'claude' ? 'Claude nhìn ảnh' : 'máy tự đoán'})` : ''}`,
+    spec.elements?.length ? `Dựng thêm: ${spec.elements.map(e => `${EL_TXT[e.kind] || e.kind} ${WHERE_TXT[e.where] || ''}`.trim()).join(', ')}` : 'Không thấy vật thể nổi bật quanh mẫu',
+  ];
 }
