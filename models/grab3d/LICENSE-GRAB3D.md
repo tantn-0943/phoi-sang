@@ -1,10 +1,11 @@
 Grab3D base meshes (CC0 1.0)
 
 woman-base.glb  "Woman Base Mesh"  https://grab3d.com/models/characters/woman-base-character/
-                (file: https://harikishanbs88.github.io/woman-base-character/rigged.glb, unchanged)
+                (file: https://harikishanbs88.github.io/woman-base-character/rigged.glb,
+                 re-compressed from Draco to meshopt with gltf-transform)
 man-base.glb    "Man Base Mesh"    https://grab3d.com/models/characters/man-base-character/
                 (file: https://grab3d.com/dl/man-base-character-rigged/man-base-character-rigged.glb,
-                 geometry Draco-compressed with gltf-transform; nothing else changed)
+                 geometry compressed with gltf-transform meshopt; nothing else changed)
 
 Licence as shipped with both downloads:
 
