@@ -56,6 +56,10 @@ export function judgeBackground(S, A, opts = {}) {
     const body = sub.bodyBox, head = sub.headBox;
     // ---- 1. something growing out of the head (3D rays just above the head)
     if (sub.merger) { pen += 0.22; flags.merger = true; notes.push('Có cột, thân cây hoặc vật thể "mọc" ra ngay sau đầu mẫu: bước sang ngang nửa bước hoặc đổi góc.'); }
+    // ---- 1b. leaves, a post or a bench between the camera and the model
+    const seen = sub.vis?.body ?? 1, face = sub.vis?.face ?? 1;
+    if (face < 0.7) { pen += 0.4; flags.blocked = true; notes.push(`Vật cản che mất ${Math.round((1 - face) * 100)}% khuôn mặt mẫu: bước sang ngang hoặc nâng máy để nhìn qua.`); }
+    else if (seen < 0.75) { pen += clamp((0.75 - seen) * 0.8, 0, 0.35); flags.blocked = true; notes.push(`Vật cản che khoảng ${Math.round((1 - seen) * 100)}% người mẫu. Tiền cảnh chỉ đẹp khi mờ hẳn và nằm ở mép khung.`); }
     // ---- 2. horizon or a strong straight line cutting through the neck or head
     const cut = lineThroughSubject(S, A, sub);
     if (cut === 'neck') { pen += 0.18; flags.lineCut = cut; notes.push('Đường chân trời hoặc một đường thẳng cắt ngang cổ mẫu ("chém cổ"): hạ hoặc nâng máy để đường đó rơi xuống ngang ngực hay lên trên đầu.'); }
@@ -113,6 +117,9 @@ export function judgeBackground(S, A, opts = {}) {
   if (bg.leading) { bonus += 0.1; flags.leading = true; notes.push(`${bg.leading} dẫn mắt về phía ${portrait ? 'mẫu' : 'điểm nhấn'}: tốt.`); }
   if (bg.layers >= 3) { bonus += portrait ? 0.05 : 0.1; flags.layers = true; notes.push('Ảnh có đủ tiền cảnh, trung cảnh và hậu cảnh, tạo chiều sâu.'); }
   if (opts.landscape && bg.foregroundInterest) { bonus += 0.05; notes.push('Có tiền cảnh ở phần dưới khung làm điểm tựa cho mắt.'); }
+
+  // something right in front of the lens filling a good part of the frame (a boulder, a wall, a trunk)
+  if ((bg.nearBlock ?? 0) > 0.25) { pen += clamp((bg.nearBlock - 0.25) * 1.5, 0, 0.6); flags.blocked = true; notes.push(`Vật cản sát máy chiếm khoảng ${Math.round(bg.nearBlock * 100)}% khung: lùi lại hoặc bước sang để nhìn thoáng ra cảnh.`); }
 
   const base = opts.landscape ? 0.78 : 0.85;
   const s = clamp(base - pen + Math.min(bonus, 0.22), 0, 1);

@@ -201,6 +201,27 @@ input[type=range]{accent-color:var(--amber);width:100%;min-width:0}
 .card h3{font-size:16px}
 .drop{border:1.5px dashed var(--dim);border-radius:var(--r);padding:18px;text-align:center;color:var(--muted);display:flex;flex-direction:column;gap:6px;align-items:center}
 .drop.over{border-color:var(--amber);color:var(--ink)}
+.ai-wrap{display:flex;flex-direction:column;gap:12px}
+.ai-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
+.ai-card{border:1px solid var(--line);border-radius:var(--r);background:var(--panel2);overflow:hidden;display:flex;flex-direction:column;min-width:0}
+.ai-img{position:relative;display:block;border:0;padding:0;background:#000;cursor:zoom-in}
+.ai-img img{width:100%;display:block;aspect-ratio:3/2;object-fit:cover}
+.ai-score{position:absolute;right:8px;top:8px;background:rgba(0,0,0,.72);color:var(--amber);font-family:var(--f-mono);font-weight:700;padding:1px 8px;border-radius:999px;font-size:12.5px}
+.ai-meta{padding:10px;display:flex;flex-direction:column;gap:5px;flex:1}
+.ai-meta b{font-size:13.5px}
+.ai-meta .exif{font-family:var(--f-mono);font-size:11px;color:var(--muted);line-height:1.45}
+.ai-why{margin:0;padding-left:16px;font-size:12.5px;line-height:1.45}
+.ai-prog{position:relative;min-height:30px;border:1px solid var(--line);border-radius:var(--r);overflow:hidden;background:var(--panel2)}
+.ai-prog[hidden]{display:none}
+.ai-prog i{position:absolute;left:0;top:0;bottom:0;width:0;background:var(--amber);opacity:.28;transition:width .4s}
+.ai-prog span{position:relative;display:block;padding:6px 10px;font-size:12.5px}
+.lvl .thumb.new{background:var(--panel2);border-bottom:1.5px dashed var(--dim)}
+.lvl .thumb.new .num{color:var(--amber);right:auto;left:50%;bottom:50%;transform:translate(-50%,50%);font-size:44px}
+.ps-read{border:1px solid var(--line);border-radius:var(--r);padding:12px;background:var(--panel2);display:flex;flex-direction:column;gap:8px}
+.ps-pal{display:flex;gap:4px}
+.ps-pal i{width:34px;height:22px;border-radius:3px;border:1px solid var(--line)}
+.ps-pano{width:100%;border-radius:4px;display:block;max-height:180px;object-fit:cover}
+.lvl .thumb.photo{background-size:cover!important;background-position:center!important}
 .thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:6px}
 .thumbs .t{position:relative;aspect-ratio:1;border-radius:3px;overflow:hidden;background:var(--raise)}
 .thumbs .t img{width:100%;height:100%;object-fit:cover;display:block}
@@ -340,6 +361,7 @@ kbd{font-family:var(--f-mono);font-size:11.5px;border:1px solid var(--line);bord
       <button class="btn small" id="sh-obj">Nhiệm vụ</button>
       <button class="btn small" id="sh-model">Mẫu &amp; tạo dáng</button>
       <button class="btn small" id="sh-hint">Gợi ý khi bí <span class="cost" id="sh-hint-cost"></span></button>
+      <button class="btn small" id="sh-ai">Ảnh mẫu AI</button>
       <button class="btn small" id="sh-gallery">Ảnh đã chụp <span class="mono" id="sh-count">0</span></button>
     </div>
     <div class="vf-wrap" id="vf-wrap">

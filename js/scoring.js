@@ -183,7 +183,7 @@ function checkObjective(o, A) {
   const sub = A.subject;
   const R = (ok, detail, v) => ({ text: o.text, ok, detail, v: ok ? 1 : Math.min(0.3, v ?? 0) });
   switch (o.id) {
-    case 'faceVisible': return R(!!(sub?.faceVisible), sub?.faceVisible ? 'Mặt hướng về máy' : 'Không thấy rõ mặt mẫu');
+    case 'faceVisible': return R(!!(sub?.faceVisible), sub?.faceVisible ? 'Mặt hướng về máy' : sub?.faceHidden ? 'Mặt mẫu bị vật cản che' : 'Không thấy rõ mặt mẫu');
     case 'eyeSharp': { const b = sub?.inFrame ? sub.eyeBlur : 99; return R(b <= o.max, `nhòe ${b > 50 ? '—' : b.toFixed(1) + ' px'}`, b <= o.max ? 1 : lin01(b, o.max, o.max * 3)); }
     case 'bothEyes': { const b = sub?.inFrame ? Math.max(...sub.eyesBlur) : 99; return R(b <= o.max, `mắt xa nhòe ${b > 50 ? '—' : b.toFixed(1) + ' px'}`, b <= o.max ? 1 : lin01(b, o.max, o.max * 3)); }
     case 'bgBlur': { const b = sub?.bgBlur ?? 0; return R(b >= o.min, `vòng nhòe nền ${b.toFixed(1)} px`, b >= o.min ? 1 : clamp(b / o.min, 0, 1) * 0.8); }

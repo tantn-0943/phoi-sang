@@ -1,15 +1,18 @@
 import * as THREE from 'three';
-import { clamp, lerp, el, fmtShutter, fmtN, kelvinLinear, wbGains, estimateKelvin, nearestIndex } from './util.js';
+import { clamp, lerp, el, fmtShutter, fmtN, kelvinLinear, wbGains, estimateKelvin, nearestIndex, drawToCanvas } from './util.js';
 import { DEVICES, STYLES, WB_PRESETS, EV_COMP, AP_STOPS, MODE_NAMES, defaultSettings, optics, verticalFov, resolveExposure, shakeRate } from './devices.js';
 import { PhotoPipeline } from './render.js';
-import { buildScene, SCENES, STUDIO_LIGHTS, applyEnvironment, applySky } from './scenes.js';
+import { buildScene, SCENES, STUDIO_LIGHTS, applyEnvironment, applySky, registerPhotoScene, hasPhotoScene } from './scenes.js';
+import { MAX_PHOTOS, readCollection, panorama, shrink, decodeAll, listCollections, saveCollection, deleteCollection } from './photoscene.js';
 import { Character, PRESET_MODELS } from './character.js';
 import { PRESET_POSES, POSE_SHORT_GUIDE } from './poses.js';
 import { LEVELS, FREE_LEVELS, HINT_COST, STAR_AT, SPOT_HINT } from './levels.js';
 import { computeSpots, buildMarkers, drawSpotMap, HEIGHT_NAMES } from './spots.js';
+import { BATCH, posePool, settingsFor, choose, pick, walkAngle, pickBest, drawSet, loadLibrary, libraryFor, savedFor, saveShots, metaOf } from './aishots.js';
 import { create800D, AF_POINTS } from './body800d.js';
 import { REAL_MODELS, createRealCharacter, preloadReal, PROXY_LAYER } from './realmodel.js';
 import { coachTips } from './tips.js';
+import { OUTFITS, HATS, dressModel, setProps, setHat } from './outfits.js';
 import { ANIME_MODELS, createVRMCharacter, preloadVRM, parseVRM, vrmMetaText, saveImportedVRM, listImportedVRM } from './vrmmodel.js';
 import { imageStats, judge } from './scoring.js';
 import { extractFeatures, Learner, thumbOf } from './ai.js';
@@ -42,9 +45,9 @@ const G = {
   view: { grid: true, level: true, hist: true },
   af: { point: { x: 0.5, y: 0.5 }, target: 3, lock: null, ok: false, beeped: false, meterPoint: null },
   meter: { ev: 12, k: 5200, hist: new Float32Array(32), frame: 0 },
-  modelState: { spot: new THREE.Vector3(), yaw: 0, yawOffset: 0, faceCam: true, visible: true, poseId: 'stand', walking: false },
+  modelState: { spot: new THREE.Vector3(), yaw: 0, yawOffset: 0, faceCam: true, visible: true, poseId: 'stand', walking: false, outfit: getSave().outfit || { id: 'goc', colors: null, hat: 'none' } },
   attempt: { hints: 0, shots: [] },
-  gallery: [],
+  gallery: [], photoLevels: [],
   time: 0, busy: false, moveModel: false,
   ex: null,
 };
@@ -122,13 +125,30 @@ function swapModel(m) {
   m.root.visible = G.modelState.visible !== false;
   m.walking = !!G.modelState.walking;
   G.scene?.scene.add(m.root);
+  dressModel(m, G.modelState.outfit);
   applyPose(G.modelState.poseId, true);
   if (G.scene) modelTick(G.time, 0);
+}
+// Outfit, hat and the pose's hand props. A pose may suggest a hat (nón lá, hoa cài tóc) when none is chosen.
+function wearHat(p) {
+  const want = G.modelState.outfit.hat && G.modelState.outfit.hat !== 'none' ? G.modelState.outfit.hat : (p?.hat || 'none');
+  if (G.model.hatKind !== want || (want !== 'none' && !G.model.hat)) { setHat(G.model, want); G.model.hatKind = want; }
+}
+function changeOutfit(patch) {
+  const ms = G.modelState; ms.outfit = { ...ms.outfit, ...patch };
+  save(d => { d.outfit = ms.outfit; });
+  const keep = G.model.root, vis = keep.visible;
+  dressModel(G.model, ms.outfit); G.model.hatKind = ms.outfit.hat;
+  // procedural models rebuild themselves for a new outfit: re-attach the pose
+  if (G.model.root !== keep) { G.model.root.visible = vis; applyPose(ms.poseId, true); }
+  else { const p = allPoses().find(x => x.id === ms.poseId); setProps(G.model, p?.props); wearHat(p); }
+  refreshModelDrawer();
 }
 function applyPose(id, instant = false) {
   const p = allPoses().find(x => x.id === id) || PRESET_POSES[0];
   G.modelState.poseId = p.id;
   G.model.setPose(p, instant);
+  setProps(G.model, p.props); wearHat(p);
   G.modelState.yawOffset = (p.yawOffset || 0) * Math.PI / 180;
   G.model.lookAtCam = p.lookCamera !== false;
   G.model.gaze = p.gaze || 'camera';
@@ -209,7 +229,7 @@ function updateCamera() {
 }
 
 // ------------------------------------------------------------------ levels
-function levelById(id) { return LEVELS.find(l => l.id === id) || FREE_LEVELS.find(l => l.id === id); }
+function levelById(id) { return LEVELS.find(l => l.id === id) || FREE_LEVELS.find(l => l.id === id) || G.photoLevels.find(l => l.id === id); }
 function isUnlocked(l) {
   if (l.free) return true;
   const list = LEVELS.filter(x => x.cat === l.cat);
@@ -218,6 +238,13 @@ function isUnlocked(l) {
 }
 function startLevel(id) {
   const L = levelById(id); if (!L) return;
+  // a scene from the player's photos is built from its stored files the first time it opens
+  if (L.photo && !hasPhotoScene(L.scene)) {
+    toast('Đang dựng bối cảnh từ bộ ảnh…', 1800);
+    decodeAll(L.photo.files).then(imgs => { registerPhotoScene(L.scene, { canvas: panorama(imgs, L.photo.reading), reading: L.photo.reading, meta: L.sceneInfo }); startLevel(id); })
+      .catch(e => toast('Không mở được bộ ảnh này: ' + (e.message || e)));
+    return;
+  }
   G.level = L;
   G.attempt = { hints: 0, opened: [], shots: [] };
   clearMarkers();
@@ -277,12 +304,14 @@ function renderMenu() {
   }
   const prog = getSave().progress;
   const card = (L, i) => {
-    const sc = SCENES.find(s => s.id === L.scene);
+    const sc = L.sceneInfo || SCENES.find(s => s.id === L.scene);
     const p = prog[L.id];
     const locked = !isUnlocked(L);
     const stars = el('span', { class: 'stars' }); for (let k = 0; k < 3; k++) stars.append(el('span', { class: k < (p?.stars || 0) ? '' : 'off', text: '★' }));
+    // the cover is the best built-in AI frame of the level when there is one
+    const cover = L.cover || G.lib?.levels[L.id]?.[0]?.file && 'ai-shots/' + G.lib.levels[L.id][0].file;
     return el('button', { class: 'lvl' + (locked ? ' locked' : ''), disabled: locked, onclick: () => startLevel(L.id) },
-      el('div', { class: 'thumb', style: { background: `linear-gradient(160deg, ${sc.tone[0]}, ${sc.tone[1]})` } },
+      el('div', { class: 'thumb' + (cover ? ' photo' : ''), style: { background: cover ? `url("${cover}"), linear-gradient(160deg, ${sc.tone[0]}, ${sc.tone[1]})` : `linear-gradient(160deg, ${sc.tone[0]}, ${sc.tone[1]})` } },
         el('span', { class: 'tag', text: L.free ? 'Tự do' : L.cat === 'portrait' ? 'Chân dung' : 'Phong cảnh' }),
         el('span', { class: 'num', text: L.free ? '∞' : String(i + 1).padStart(2, '0') })),
       el('div', { class: 'body' },
@@ -292,7 +321,11 @@ function renderMenu() {
   };
   $('lv-portrait').replaceChildren(...LEVELS.filter(l => l.cat === 'portrait').map(card));
   $('lv-landscape').replaceChildren(...LEVELS.filter(l => l.cat === 'landscape').map(card));
-  $('lv-free').replaceChildren(...FREE_LEVELS.map(card));
+  $('lv-free').replaceChildren(...FREE_LEVELS.map(card), ...G.photoLevels.map(card),
+    el('button', { class: 'lvl', onclick: showPhotoSetModal },
+      el('div', { class: 'thumb new' }, el('span', { class: 'tag', text: 'Bộ ảnh của bạn' }), el('span', { class: 'num', text: '+' })),
+      el('div', { class: 'body' }, el('b', { text: 'Bối cảnh từ bộ ảnh' }),
+        el('small', { text: `Thả 1–${MAX_PHOTOS} ảnh chụp cùng một nơi. AI đọc ánh sáng, màu và đường chân trời rồi dựng thành bối cảnh để chụp.` }))));
   const tools = [
     ['aesthetic', 'Học ảnh đẹp', `Đưa ảnh chân dung bạn thích vào, AI học gu và chấm thêm điểm. Đã học ${getSave().learners.aesthetic.length} ảnh.`],
     ['landscape', 'Học phong cảnh', `Bộ học riêng cho ảnh phong cảnh. Đã học ${getSave().learners.landscape.length} ảnh.`],
@@ -316,9 +349,10 @@ function startHero() {
 }
 
 // ------------------------------------------------------------------ exposure / pipeline params
-function currentWBK(s) {
-  if (s.dev === 'iphone' && s.mode !== 'pro') return G.meter.k;
-  if (s.wb === 'auto') return G.meter.k;
+function currentWBK(s) { return wbOf(s, G.meter.k); }
+function wbOf(s, kMeter) {
+  if (s.dev === 'iphone' && s.mode !== 'pro') return kMeter;
+  if (s.wb === 'auto') return kMeter;
   if (s.wb === 'kelvin') return s.kelvin;
   return WB_PRESETS.find(w => w.id === s.wb)?.K || 5200;
 }
@@ -345,12 +379,16 @@ function baseP(s, o, ex, K) {
 function meterUpdate() {
   const m = pipe.readMeter(); if (!m) return;
   const s = st();
-  const ptCanon = { x: 0.5, y: 0.5 };
-  const pt = s.dev === 'iphone' ? (G.af.meterPoint || G.af.point) : ptCanon;
+  const r = meterRead(m, s, s.dev === 'iphone' ? (G.af.meterPoint || G.af.point) : { x: 0.5, y: 0.5 }, faceScreen(), !!G.af.meterPoint, G.meter.hist);
+  G.meter.ev = G.meter.frame < 2 ? r.ev : lerp(G.meter.ev, r.ev, 0.35);
+  if (r.k) G.meter.k = G.meter.frame < 2 ? r.k : lerp(G.meter.k, r.k, 0.25);
+  G.meter.frame++;
+}
+// EV the meter asks for and the auto white balance, from one coarse frame of scene radiance
+function meterRead(m, s, pt, faceP, tapped, hist) {
   const mode = s.dev === 'iphone' ? 'eval' : s.meter;
   let sw = 0, sl = 0, rs = 0, gs = 0, bs = 0, ws = 0;
   const calib = G.scene.calib;
-  const faceP = faceScreen();
   for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) {
     const i = (y * m.w + x) * 4;
     const r = m.data[i] * calib, g = m.data[i + 1] * calib, b = m.data[i + 2] * calib;
@@ -362,23 +400,16 @@ function meterUpdate() {
     else if (mode === 'partial') w = d < 0.12 ? 1 : 0.0001;
     else if (mode === 'center') w = 0.25 + Math.exp(-(d * d) / 0.06);
     else {
-      w = 0.45 + Math.exp(-(Math.hypot(u - 0.5, v - 0.5) ** 2) / 0.08) + (s.dev === 'iphone' && G.af.meterPoint ? 1.5 * Math.exp(-(d * d) / 0.01) : 0);
+      w = 0.45 + Math.exp(-(Math.hypot(u - 0.5, v - 0.5) ** 2) / 0.08) + (s.dev === 'iphone' && tapped ? 1.5 * Math.exp(-(d * d) / 0.01) : 0);
       if (faceP && s.face) w += 2.2 * Math.exp(-(((u - faceP.x) * 1.5) ** 2 + (v - faceP.y) ** 2) / 0.006);
     }
     const ll = Math.min(Math.log2(Math.max(l, 1e-5) / 0.18), mode === 'eval' ? 2.2 : 6);
     sw += w; sl += w * ll;
     if (l > 0.01 && l < 4) { rs += r; gs += g; bs += b; ws++; }
-    const hb = Math.floor(clamp(toneApprox(l * G.lastExposureMul), 0, 0.999) * 32);
-    G.meter.hist[hb] += 1;
+    if (hist) hist[Math.floor(clamp(toneApprox(l * G.lastExposureMul), 0, 0.999) * 32)] += 1;
   }
-  const evNow = G.scene.sceneEV + sl / sw;
-  G.meter.ev = G.meter.frame < 2 ? evNow : lerp(G.meter.ev, evNow, 0.35);
-  if (ws) {
-    const kEst = estimateKelvin(rs / ws, bs / ws);
-    const kAwb = clamp(lerp(kEst, 5200, s.dev === 'iphone' ? 0.38 : 0.45), 2500, 10000);
-    G.meter.k = G.meter.frame < 2 ? kAwb : lerp(G.meter.k, kAwb, 0.25);
-  }
-  G.meter.frame++;
+  const k = ws ? clamp(lerp(estimateKelvin(rs / ws, bs / ws), 5200, s.dev === 'iphone' ? 0.38 : 0.45), 2500, 10000) : null;
+  return { ev: G.scene.sceneEV + sl / sw, k };
 }
 function toneApprox(x) { const a = (x * 0.82 * (2.51 * x * 0.82 + 0.03)) / (x * 0.82 * (2.43 * x * 0.82 + 0.59) + 0.14); return Math.pow(clamp(a, 0, 1), 1 / 2.2); }
 
@@ -864,29 +895,7 @@ async function capture() {
   if (pressShake) omega += 0.0016 * Math.min(1, 0.5 / ex.t);
   shutterSound(dev.kind, tExp);
   const capW = s.dev === 'canon' ? 1800 : 1600, capH = Math.round(capW / dev.aspect);
-  // base pose
-  updateCamera();
-  const base = { pos: cam.position.clone(), rot: cam.rotation.clone() };
-  const sDir = Math.random() * Math.PI * 2;
-  const shakeAt = (u) => { // u in [0,1] across the exposure
-    const a = omega * tExp * (u - 0.5);
-    const wob = omega * tExp * 0.18 * Math.sin(u * 9.4 + sDir);
-    return { dx: Math.cos(sDir) * a - Math.sin(sDir) * wob, dy: Math.sin(sDir) * a + Math.cos(sDir) * wob };
-  };
-  const shakePx = omega * tExp * o.f / o.sensorW * 1500;
-  let n = clamp(Math.ceil(shakePx / 1.1), 8, 48);
-  if (S.motion && tExp > 1 / 60) n = Math.max(n, tExp >= 0.5 ? 72 : tExp >= 1 / 8 ? 32 : 16);
-  if (G.modelState.walking && tExp > 1 / 1000) n = Math.max(n, clamp(Math.ceil(tExp * 400), 8, 48));
-  if (S.vehicles && tExp >= 0.4) n = Math.max(n, Math.min(200, Math.round(55 * tExp)));
-  const t0 = G.time;
-  const poseFrame = (i, N) => {
-    const u = i < 0 ? 0.5 : (i + 0.5) / N;
-    const t = t0 + tExp * u;
-    cam.position.copy(base.pos); cam.rotation.copy(base.rot);
-    if (i >= 0) { const sh = shakeAt(u); cam.rotation.y += sh.dx; cam.rotation.x += sh.dy; }
-    cam.updateMatrixWorld();
-    S.update(t, cam); modelTick(t, 0);
-  };
+  const { n, shakePx, t0, poseFrame } = exposureFrames(o, tExp, omega);
   const vfEl = $('vf');
   if (dev.kind === 'dslr') vfEl.classList.add('blackout');
   const busy = $('vf-busy');
@@ -923,6 +932,33 @@ async function capture() {
   G.busy = false;
   showResult(entry);
 }
+// One exposure as sub-frames from the player's camera: the handheld shake path and the world moving during it
+function exposureFrames(o, tExp, omega, maxN = 200) {
+  const S = G.scene;
+  updateCamera();
+  const base = { pos: cam.position.clone(), rot: cam.rotation.clone() };
+  const sDir = Math.random() * Math.PI * 2;
+  const shakeAt = (u) => { // u in [0,1] across the exposure
+    const a = omega * tExp * (u - 0.5);
+    const wob = omega * tExp * 0.18 * Math.sin(u * 9.4 + sDir);
+    return { dx: Math.cos(sDir) * a - Math.sin(sDir) * wob, dy: Math.sin(sDir) * a + Math.cos(sDir) * wob };
+  };
+  const shakePx = omega * tExp * o.f / o.sensorW * 1500;
+  let n = clamp(Math.ceil(shakePx / 1.1), 8, 48);
+  if (S.motion && tExp > 1 / 60) n = Math.max(n, tExp >= 0.5 ? 72 : tExp >= 1 / 8 ? 32 : 16);
+  if (G.modelState.walking && tExp > 1 / 1000) n = Math.max(n, clamp(Math.ceil(tExp * 400), 8, 48));
+  if (S.vehicles && tExp >= 0.4) n = Math.max(n, Math.min(maxN, Math.round(55 * tExp)));
+  const t0 = G.time;
+  const poseFrame = (i, N) => {
+    const u = i < 0 ? 0.5 : (i + 0.5) / N;
+    const t = t0 + tExp * u;
+    cam.position.copy(base.pos); cam.rotation.copy(base.rot);
+    if (i >= 0) { const sh = shakeAt(u); cam.rotation.y += sh.dx; cam.rotation.x += sh.dy; }
+    cam.updateMatrixWorld();
+    S.update(t, cam); modelTick(t, 0);
+  };
+  return { n, shakePx, t0, poseFrame };
+}
 function segDist(p, a, b) {
   const vx = b.x - a.x, vy = b.y - a.y, wx = p.x - a.x, wy = p.y - a.y;
   const t = clamp((wx * vx + wy * vy) / Math.max(vx * vx + vy * vy, 1e-9), 0, 1);
@@ -935,16 +971,71 @@ function exifLine(s, o, ex, tExp) {
 function learnerKind() { return (G.level.cat === 'landscape' || !G.modelState.visible) ? 'landscape' : 'aesthetic'; }
 function learnerFor() { return new Learner(getSave().learners[learnerKind()]); }
 
+// ------------------------------------------------------------------ subject visibility
+// How much of the model (and of her face) the camera really sees past leaves, posts and benches: a tiny render
+// with the scene black and the model white (alpha-cut foliage keeps its shape), against the model drawn alone.
+const MASK_W = 192, MASK_H = 128;
+const maskRT = new THREE.WebGLRenderTarget(MASK_W, MASK_H);
+const maskPx = new Uint8Array(MASK_W * MASK_H * 4);
+const maskWhite = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, fog: false });
+const maskNone = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, fog: false });
+const maskCache = new WeakMap();
+function maskBlack(m) {
+  let b = maskCache.get(m);
+  if (!b) {
+    const cut = m.alphaTest > 0 && m.map;
+    b = m.transparent || m.depthWrite === false ? maskNone : new THREE.MeshBasicMaterial({ color: 0x000000, side: m.side, map: cut ? m.map : null, alphaTest: cut ? m.alphaTest : 0, fog: false });
+    maskCache.set(m, b);
+  }
+  return b;
+}
+function maskCount(box) {
+  renderer.readRenderTargetPixels(maskRT, 0, 0, MASK_W, MASK_H, maskPx);
+  let all = 0, inBox = 0;
+  for (let y = 0; y < MASK_H; y++) for (let x = 0; x < MASK_W; x++) {
+    if (maskPx[(y * MASK_W + x) * 4] < 128) continue;
+    all++;
+    const u = (x + 0.5) / MASK_W, v = 1 - (y + 0.5) / MASK_H;
+    if (box && u >= box.x0 && u <= box.x1 && v >= box.y0 && v <= box.y1) inBox++;
+  }
+  return [all, inBox];
+}
+function subjectVisibility(faceBox, root = G.model.root) {
+  const S = G.scene;
+  const mine = new Set(); root.traverse(o => mine.add(o));
+  const swapped = [], hidden = [];
+  S.scene.traverse(o => {
+    if (o.isMesh) { swapped.push([o, o.material]); const w = mine.has(o); o.material = Array.isArray(o.material) ? o.material.map(m => w ? maskWhite : maskBlack(m)) : w ? maskWhite : maskBlack(o.material); }
+    else if ((o.isSprite || o.isPoints || o.isLine) && o.visible) { hidden.push(o); o.visible = false; }
+  });
+  const keep = { target: renderer.getRenderTarget(), clear: renderer.getClearColor(new THREE.Color()), alpha: renderer.getClearAlpha(), bg: S.scene.background, fog: S.scene.fog, shadows: renderer.shadowMap.autoUpdate };
+  S.scene.background = null; S.scene.fog = null; renderer.shadowMap.autoUpdate = false;
+  renderer.setRenderTarget(maskRT); renderer.setClearColor(0x000000, 1);
+  renderer.clear(); renderer.render(S.scene, cam);
+  const [seen, seenFace] = maskCount(faceBox);
+  renderer.clear(); renderer.render(root, cam);
+  const [all, allFace] = maskCount(faceBox);
+  for (const [o, m] of swapped) o.material = m;
+  for (const o of hidden) o.visible = true;
+  S.scene.background = keep.bg; S.scene.fog = keep.fog; renderer.shadowMap.autoUpdate = keep.shadows;
+  renderer.setRenderTarget(keep.target); renderer.setClearColor(keep.clear, keep.alpha);
+  return { body: all ? seen / all : 1, face: allFace ? seenFace / allFace : 1, cover: seen / (MASK_W * MASK_H) };
+}
+
+// blur circle in px (1500 px wide frame) of something D metres away; iPhone portrait mode blurs like full frame
+function cocOf(s, o, N) {
+  const synth = s.dev === 'iphone' && s.mode === 'portrait';
+  const fmm = synth ? o.eq : o.f, sw = synth ? 36 : o.sensorW, Nn = synth ? s.depthN : N;
+  return (D) => { const S2 = Math.max(s.focusDist * 1000, fmm * 1.05), Dm = Math.max(D * 1000, fmm * 1.05); return Math.abs((fmm / Nn) * fmm * (Dm - S2) / (Dm * (S2 - fmm))) / sw * 1500; };
+}
 function analyse(shot, { s, o, ex, K, tExp, omega, shakePx, t0, P }) {
   const S = G.scene;
   const stats = imageStats(shot);
-  const synth = s.dev === 'iphone' && s.mode === 'portrait';
-  const fmm = synth ? o.eq : o.f, sw = synth ? 36 : o.sensorW, Nn = synth ? s.depthN : ex.N;
-  const coc = (D) => { const S2 = Math.max(s.focusDist * 1000, fmm * 1.05), Dm = Math.max(D * 1000, fmm * 1.05); return Math.abs((fmm / Nn) * fmm * (Dm - S2) / (Dm * (S2 - fmm))) / sw * 1500; };
+  const coc = cocOf(s, o, ex.N);
   const diffPx = 2.44 * 0.00055 * ex.N / o.sensorW * 1500 * 0.5;
   const total = (c, m) => Math.sqrt(c * c + shakePx * shakePx + (m || 0) ** 2 + diffPx * diffPx);
   const A = {
-    sceneId: G.sceneId, stats, roll: G.player.roll * 180 / Math.PI, shakePx, diffPx, digital: o.digital,
+    sceneId: S.judgeAs || G.sceneId, stats, roll: G.player.roll * 180 / Math.PI, shakePx, diffPx, digital: o.digital,
     t: tExp, iso: ex.iso, eq: o.eq, noise: P.noise, wbK: K, sceneK: S.kelvin,
     idealK: S.kelvin + ({ park: 900, beach: 1300, lake: 0, night: 500, studio: 0 }[G.sceneId] || 0),
     shutterText: fmtShutter(tExp), apertureText: fmtN(ex.N),
@@ -957,7 +1048,11 @@ function analyse(shot, { s, o, ex, K, tExp, omega, shakePx, t0, P }) {
     const eyeL = pr('eyeL'), eyeR = pr('eyeR'), top = pr('headTop'), chin = pr('chin'), face = pr('face');
     const fwd = kp.nose.clone().sub(kp.face).normalize();
     const toCam = cam.position.clone().sub(kp.face).normalize();
-    const faceVisible = face.inFrame && fwd.dot(toCam) > 0.3;
+    // a face turned to the camera still does not count when leaves or a post hide it
+    const hw0 = Math.abs(chin.y - top.y) * 0.42 / o.aspect;
+    const seen = subjectVisibility({ x0: face.x - hw0, x1: face.x + hw0, y0: top.y, y1: chin.y });
+    const faceTurned = face.inFrame && fwd.dot(toCam) > 0.3;
+    const faceVisible = faceTurned && seen.face > 0.7;
     const dL = cam.position.distanceTo(kp.eyeL), dR = cam.position.distanceTo(kp.eyeR);
     // subject motion: where the eye was at shutter open vs close, camera held still
     S.update(t0, cam); modelTick(t0, 0); const e0 = project(M.keypoints().eyeL);
@@ -1030,6 +1125,7 @@ function analyse(shot, { s, o, ex, K, tExp, omega, shakePx, t0, P }) {
       mask = { box: bx, nx, ny, bits };
     }
     A.subject = {
+      vis: seen, faceHidden: faceTurned && !faceVisible,
       lowAngleHeadshot, merger, bodyBox, headBox, neckY, mask,
       inFrame, faceVisible, faceLum, bodyLum, fullBody, headH, headTop: top.y, bodyH: clamp(lowest, 0, 1) - clamp(top.y, 0, 1),
       cocEye: Math.min(coc(dL), coc(dR)), eyesBlur: [total(coc(dL), motionPx), total(coc(dR), motionPx)],
@@ -1039,7 +1135,7 @@ function analyse(shot, { s, o, ex, K, tExp, omega, shakePx, t0, P }) {
     };
   }
   // landscape depth: worst blur over a grid of rays; the same rays count the depth layers
-  let worst = 0; const layers = [0, 0, 0]; let fgInterest = 0; const skyGrid = new Array(48).fill(false);
+  let worst = 0; const layers = [0, 0, 0]; let fgInterest = 0, nearBlock = 0; const skyGrid = new Array(48).fill(false);
   for (let y = 0; y < 6; y++) for (let x = 0; x < 8; x++) {
     const h = raycastHit((x + 0.5) / 8, (y + 0.5) / 6, false);
     skyGrid[y * 8 + x] = h.sky || h.d > 80; // distant haze counts as sky for the distraction checks
@@ -1047,6 +1143,7 @@ function analyse(shot, { s, o, ex, K, tExp, omega, shakePx, t0, P }) {
     if (y % 2 === 0 || x % 2 === 0) worst = Math.max(worst, coc(d));
     layers[d < 4 ? 0 : d < 40 ? 1 : 2]++;
     if (y >= 4 && !h.ground && !h.sky && d < 15) fgInterest++;
+    if (!h.ground && !h.sky && !h.model && d < 4) nearBlock++;
   }
   A.deepBlur = Math.sqrt(worst * worst + diffPx * diffPx);
   // objects near the camera at each frame edge: soft ones frame the picture, sharp ones intrude
@@ -1079,7 +1176,7 @@ function analyse(shot, { s, o, ex, K, tExp, omega, shakePx, t0, P }) {
     }
     if (ok) { leading = ln.name; break; }
   }
-  A.bg = { edgeHits, layers: layers.filter(n => n >= 3).length, foregroundInterest: fgInterest >= 3, leading, skyGrid };
+  A.bg = { edgeHits, layers: layers.filter(n => n >= 3).length, foregroundInterest: fgInterest >= 3, leading, skyGrid, nearBlock: nearBlock / 48 };
   // horizon
   if (S.horizon) {
     const fwd = new THREE.Vector3(-Math.sin(G.player.yaw), 0, -Math.cos(G.player.yaw));
@@ -1108,9 +1205,10 @@ function analyse(shot, { s, o, ex, K, tExp, omega, shakePx, t0, P }) {
 }
 
 // ------------------------------------------------------------------ result
-function showResult(entry) {
+function showResult(entry, { onTry } = {}) {
   const { R, A } = entry;
   const L = entry.level;
+  const ai = !!entry.recipe;
   const stars = el('span', { class: 'stars' }); for (let k = 0; k < 3; k++) stars.append(el('span', { class: k < R.stars ? '' : 'off', text: '★' }));
   const bars = el('div', { class: 'bars' }, ...R.parts.map(p => {
     const pct = Math.round(p.s * 100);
@@ -1126,15 +1224,16 @@ function showResult(entry) {
     el('div', { class: 'row' }, el('span', { class: 'note', text: 'Thích tấm này? Thêm vào bộ học để AI hiểu gu của bạn.' }),
       el('button', { class: 'btn small', onclick: (e) => { addShotToLearner(entry); e.target.disabled = true; e.target.textContent = 'Đã thêm'; }, text: 'Thêm vào bộ học' })));
   const content = el('div', { class: 'result' },
-    el('div', {}, el('img', { src: entry.url, alt: 'Ảnh vừa chụp' }), el('div', { class: 'exif', text: entry.exif })),
+    el('div', {}, el('img', { src: entry.url, alt: ai ? 'Ảnh mẫu AI chụp' : 'Ảnh vừa chụp' }), el('div', { class: 'exif', text: entry.exif })),
     el('div', { style: { display: 'flex', flexDirection: 'column', gap: '14px', minWidth: 0 } },
       el('div', { class: 'scorebig' }, el('span', { class: 'n', text: String(R.total) }), el('div', {}, stars, el('div', { class: 'muted', text: R.penalty ? `Điểm gốc ${R.base} − ${R.penalty} do mở gợi ý` : `Mốc sao: ${STAR_AT.join(' / ')}` }))),
-      checks, bars, coachBox(entry), aiBox,
+      checks, bars, A ? coachBox(entry) : null, aiBox,
       el('div', { class: 'row', style: { flexWrap: 'wrap', gap: '8px', justifyContent: 'flex-start' } },
-        el('button', { class: 'btn primary', onclick: () => m.close(), text: 'Chụp tiếp' }),
+        ai ? el('button', { class: 'btn primary', onclick: () => { m.close(); onTry?.(); }, text: 'Thử góc này' }) : el('button', { class: 'btn primary', onclick: () => m.close(), text: 'Chụp tiếp' }),
         el('button', { class: 'btn', onclick: () => downloadShot(entry), text: 'Lưu ảnh' }),
-        nextLevel(L) && R.stars >= 1 ? el('button', { class: 'btn', onclick: () => { m.close(); startLevel(nextLevel(L).id); }, text: 'Màn tiếp theo →' }) : null)));
-  const m = modal(`${L.free ? 'Chụp tự do' : L.title} · ${R.total} điểm`, content);
+        ai ? el('button', { class: 'btn', onclick: () => m.close(), text: 'Quay lại' }) : null,
+        !ai && nextLevel(L) && R.stars >= 1 ? el('button', { class: 'btn', onclick: () => { m.close(); startLevel(nextLevel(L).id); }, text: 'Màn tiếp theo →' }) : null)));
+  const m = modal(`${L.free ? 'Chụp tự do' : L.title}${ai ? ' · Ảnh mẫu AI' : ''} · ${R.total} điểm`, content);
   void A;
 }
 function coachBox(entry) {
@@ -1144,15 +1243,17 @@ function coachBox(entry) {
     el('div', { class: 'tip-list' }, ...tips.map(t => el('div', { class: 'tip' }, el('p', { text: t.t }), el('a', { href: t.src, target: '_blank', rel: 'noopener', text: 'Nguồn: ' + new URL(t.src).hostname.replace('www.', '') })))));
 }
 function nextLevel(L) { if (L.free) return null; const list = LEVELS.filter(x => x.cat === L.cat); return list[list.indexOf(L) + 1] || null; }
-function addShotToLearner(entry) {
-  const f = extractFeatures(entry.canvas);
-  const kind = (entry.level.cat === 'landscape' || !entry.A.subject) ? 'landscape' : 'aesthetic';
-  save(d => { d.learners[kind].push({ f: f.vec, thumb: thumbOf(entry.canvas), src: 'shot', at: Date.now() }); if (d.learners[kind].length > 60) d.learners[kind].shift(); });
+async function addShotToLearner(entry) {
+  const src = entry.canvas || await new Promise((ok, fail) => { const im = new Image(); im.onload = () => ok(im); im.onerror = fail; im.src = entry.url; });
+  const f = extractFeatures(src);
+  const withModel = entry.A ? !!entry.A.subject : entry.level.cat !== 'landscape' && !!entry.recipe?.pose;
+  const kind = (entry.level.cat === 'landscape' || !withModel) ? 'landscape' : 'aesthetic';
+  save(d => { d.learners[kind].push({ f: f.vec, thumb: thumbOf(src), src: entry.recipe ? 'ai' : 'shot', at: Date.now() }); if (d.learners[kind].length > 60) d.learners[kind].shift(); });
   toast(`Đã thêm vào bộ học ${kind === 'landscape' ? 'phong cảnh' : 'ảnh đẹp'}.`);
 }
 async function downloadShot(entry) {
-  const name = `phoi-sang-${entry.level.id}-${entry.R.total}.jpg`;
-  const blob = await new Promise(r => entry.canvas.toBlob(r, 'image/jpeg', 0.94));
+  const name = `phoi-sang-${(entry.level || G.level).id}-${entry.R.total}${entry.recipe ? '-ai' : ''}.jpg`;
+  const blob = entry.blob || (entry.canvas ? await new Promise(r => entry.canvas.toBlob(r, 'image/jpeg', 0.94)) : await fetch(entry.url).then(r => r.blob()));
   const dl = await (window.claude?.use?.('downloads') ?? Promise.resolve(null)).catch(() => null);
   if (dl) {
     try { await dl.save({ filename: name, data: blob }); toast('Đã lưu ảnh.'); }
@@ -1240,13 +1341,23 @@ function spotPanel(closeModal) {
 function goToSpot(sp) {
   const p = G.player;
   p.pos.set(sp.pos.x, 0, sp.pos.z); p.height = sp.height; p.roll = 0;
-  if (p.tripod) p.tripod = false;
+  p.tripod = !!sp.tripod;
+  Object.assign(p, spotAim(sp, optics(st())));
+  updateCamera(); buildPanel();
+  vfMsg(`Vị trí ${sp.label} · tầm máy ${HEIGHT_NAMES[sp.height].toLowerCase()}${p.tripod ? ' · chân máy' : ''}`, 2200);
+  if (G.model?.root.visible) setTimeout(() => { const f = faceScreen(); if (f) focusAt(f.x, f.y, false); }, 400);
+}
+// yaw/pitch from a spot that frame the subject where its style wants it: on a third with room in front of
+// the face, centred, small and low, or (landscapes) with the horizon on a chosen line
+function spotAim(sp, o) {
   const eye = new THREE.Vector3(sp.pos.x, G.scene.groundAt(sp.pos.x, sp.pos.z) + HEIGHTS[sp.height].eye, sp.pos.z);
   const d = sp.aim.clone().sub(eye);
   const yaw0 = Math.atan2(-d.x, -d.z), pitch0 = Math.atan2(d.y, Math.hypot(d.x, d.z));
-  // frame the subject where this style wants it: on a third with room in front of the face, centred, or small and low
-  const o = optics(st());
   const vf = verticalFov(o) * Math.PI / 180, hf = 2 * Math.atan(Math.tan(vf / 2) * o.aspect);
+  if (sp.horizonV != null && G.scene.horizon) {
+    const h = G.scene.horizon, a = Math.atan2(h.y - eye.y, h.far ? 3000 : 280);
+    return { yaw: yaw0, pitch: a - Math.atan((0.5 - sp.horizonV) * 2 * Math.tan(vf / 2)) };
+  }
   let sideLeft = true;
   if (G.model?.root.visible) {
     const ry = G.model.root.rotation.y;
@@ -1254,12 +1365,255 @@ function goToSpot(sp) {
     sideLeft = new THREE.Vector3(Math.sin(ry), 0, Math.cos(ry)).dot(right) >= -0.05;
   }
   const third = sideLeft ? 1 / 3 : 2 / 3;
-  const target = { thirds: [third, 1 / 3], center: [0.5, 0.38], 'thirds-body': [third, 0.5], env: [third, 0.6] }[sp.place] || [0.5, 0.5];
-  p.yaw = yaw0 - Math.atan((0.5 - target[0]) * 2 * Math.tan(hf / 2));
-  p.pitch = pitch0 - Math.atan((0.5 - target[1]) * 2 * Math.tan(vf / 2));
+  const target = { thirds: [third, 1 / 3], center: [0.5, 0.38], 'thirds-body': [third, 0.5], env: [third, 0.6], poi: [sp.poiX ?? third, 0.4] }[sp.place] || [0.5, 0.5];
+  return { yaw: yaw0 - Math.atan((0.5 - target[0]) * 2 * Math.tan(hf / 2)), pitch: pitch0 - Math.atan((0.5 - target[1]) * 2 * Math.tan(vf / 2)) };
+}
+// ------------------------------------------------------------------ AI sample shots
+// The game plays photographer: each try picks a pose, one of the good spots and a settings variant,
+// meters, focuses and shoots through the same pipeline and judge as the player; the best frames are kept.
+const Y_AXIS = new THREE.Vector3(0, 1, 0);
+function walkableAt(x, z) {
+  const b = G.scene.bounds;
+  return x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ && (!G.scene.walkable || G.scene.walkable(x, z));
+}
+function aiRecipe(i, dev, ctx) {
+  const L = G.level, S = G.scene, M = G.model;
+  const r = { dev, time: ctx.time0 + Math.random() * 40, yawJ: 0, pose: null };
+  if (!ctx.portrait) {
+    const spots = ctx.spots ||= computeSpots({ level: L, scene: S, model: M, spot: G.modelState.spot.clone(), raycast: spotRaycast, dev });
+    if (!spots.length) return null;
+    const sp = spots[(ctx.start + i) % spots.length];
+    // stand near the authored viewpoint wherever nothing (a boulder, a trunk) sits between the camera and its subject
+    const clear = (q) => {
+      const eye = new THREE.Vector3(q.x, S.groundAt(q.x, q.z) + HEIGHTS[sp.height].eye, q.z), d = sp.aim.clone().sub(eye), len = d.length();
+      return spotRaycast(eye, d.normalize(), true) > Math.min(len * 0.8, 60);
+    };
+    let pos = null;
+    for (let k = 0; k < 12 && !pos; k++) {
+      const rad = 0.6 + k * 0.45, a = Math.random() * Math.PI * 2, q = sp.pos.clone().add(new THREE.Vector3(Math.cos(a) * rad, 0, Math.sin(a) * rad));
+      if (walkableAt(q.x, q.z) && clear(q)) pos = q;
+    }
+    if (!pos) return null;
+    const thirds = S.horizon && L.objectives.some(o => o.id === 'horizonThirds');
+    return { ...r, settings: { ...defaultSettings(dev), ...choose(sp.choices?.[dev]) }, pos, height: sp.height, aim: sp.aim, place: sp.place, poiX: sp.poiX == null ? null : pick([1 / 3, 2 / 3]),
+      horizonV: thirds ? pick([0.63, 0.65, 0.67, 0.69]) : null, jitter: { yaw: (Math.random() - 0.5) * 0.1, pitch: thirds ? 0 : (Math.random() - 0.5) * 0.05 },
+      tripod: sp.tripod, style: sp.style, title: sp.title, why: sp.why, fits: true };
+  }
+  if (L.walking && S.walk) {
+    // catch a stride: stand off her line of travel at full-body distance
+    updateCamera(); S.update(r.time, cam); modelTick(r.time, 0);
+    const w = S.walk(r.time);
+    const fwd = new THREE.Vector3(Math.sin(w.yaw), 0, Math.cos(w.yaw));
+    const settings = settingsFor(dev, 'walk', defaultSettings(dev));
+    const d = 2.15 * optics(settings).eq / 24 + 0.6;
+    const kp = M.keypoints();
+    for (let k = 0; k < 10; k++) {
+      const pos = w.pos.clone().addScaledVector(fwd.clone().applyAxisAngle(Y_AXIS, walkAngle()), d);
+      if (!walkableAt(pos.x, pos.z)) continue;
+      return { ...r, settings, pos, height: pick([0, 1]), aim: new THREE.Vector3(kp.center.x, kp.center.y - 0.35, kp.center.z), place: 'thirds-body',
+        style: 'walk', title: 'Bắt bước chân, toàn thân', why: ['Đứng chéo với hướng đi để thấy cả mặt lẫn bước chân.', 'Tốc độ 1/800s trở lên và AF AI Servo để bước chân không nhòe.', 'Chừa khoảng trống phía trước hướng mẫu đang đi.'], fits: true };
+    }
+    return null;
+  }
+  // every third try keeps the level's own pose; the rest walk through poses that suit the scene
+  let pose = ctx.pose0;
+  if (ctx.pool.length && i % 3 !== 0) { const fresh = ctx.pool.filter(p => !ctx.used.has(p)); pose = pick(fresh.length ? fresh : ctx.pool); }
+  ctx.used.add(pose);
+  if (G.modelState.poseId !== pose) applyPose(pose, true);
+  let spots = ctx.spotCache.get(pose);
+  if (!spots) {
+    updateCamera(); S.update(r.time, cam); modelTick(r.time, 0);
+    spots = computeSpots({ level: L, scene: S, model: M, spot: G.modelState.spot.clone(), raycast: spotRaycast, dev });
+    ctx.spotCache.set(pose, spots);
+  }
+  if (!spots.length) return null;
+  const fits = spots.filter(sp => sp.fits);
+  const kp = M.keypoints(), c = G.modelState.spot;
+  // the whole figure must stay in clear view: orbiting can put a lamp post or a trunk in front of her
+  const sees = (sp, q) => {
+    const eye = new THREE.Vector3(q.x, S.groundAt(q.x, q.z) + HEIGHTS[sp.height].eye, q.z);
+    return ['center', 'shoulderL', 'shoulderR', ...(sp.style === 'foreground' ? [] : ['hipL', 'hipR', 'kneeL', 'kneeR'])].every(k => {
+      if (!kp[k]) return true;
+      const d = kp[k].clone().sub(eye), len = d.length();
+      return spotRaycast(eye, d.normalize(), true) > len - 0.25;
+    });
+  };
+  let sp = null, pos = null;
+  for (let k = 0; k < 4 && !pos; k++) {
+    sp = pick(fits.length && Math.random() < 0.75 ? fits : spots);
+    // orbit the spot a little around the model and step in or out
+    for (let j = 0; j < 4 && !pos; j++) {
+      const v = sp.pos.clone().sub(c).setY(0).applyAxisAngle(Y_AXIS, (Math.random() - 0.5) * 0.5).multiplyScalar(0.92 + Math.random() * 0.2);
+      const q = new THREE.Vector3(c.x + v.x, 0, c.z + v.z);
+      if (walkableAt(q.x, q.z) && sees(sp, q)) pos = q;
+    }
+    if (!pos && sees(sp, sp.pos)) pos = sp.pos.clone();
+  }
+  if (!pos) return null;
+  const place = sp.place === 'thirds' && sp.framing !== 'env' && Math.random() < 0.2 ? 'center' : sp.place;
+  return { ...r, settings: settingsFor(dev, sp.style, { ...defaultSettings(dev), ...sp.apply[dev] }), pos, height: sp.height, aim: sp.aim.clone(), place,
+    pose, poseName: allPoses().find(p => p.id === pose)?.name, yawJ: (Math.random() - 0.5) * 0.4, style: sp.style, title: sp.title, why: sp.why, fits: sp.fits };
+}
+// focus distance that keeps the nearest and farthest things in frame sharpest
+function deepFocus(s, o, N) {
+  const ds = [];
+  for (let y = 0; y < 6; y++) for (let x = 0; x < 8; x++) ds.push(Math.min(raycastHit((x + 0.5) / 8, (y + 0.5) / 6).d, 1e4));
+  let best = 8, worst = Infinity;
+  for (const fd of [1.5, 2, 3, 4, 6, 8, 12, 20, 40, 80, 150, 300, 1000]) {
+    const c = cocOf({ ...s, focusDist: fd }, o, N), w = Math.max(...ds.map(c));
+    if (w < worst - 1e-6) { worst = w; best = fd; }
+  }
+  return best;
+}
+async function aiShoot(r, width) {
+  const S = G.scene, M = G.model, s = { ...r.settings }, o = optics(s), p = G.player;
+  p.pos.set(r.pos.x, 0, r.pos.z); p.height = r.height; p.roll = 0; p.tripod = !!r.tripod;
+  G.time = r.time;
+  if (r.pose) G.modelState.yawOffset = (allPoses().find(x => x.id === r.pose)?.yawOffset || 0) * Math.PI / 180 + r.yawJ;
+  cam.fov = verticalFov(o); cam.aspect = o.aspect; cam.updateProjectionMatrix();
+  // turn to the aim so the model faces the camera, then frame the way the spot's style wants
+  const eye = new THREE.Vector3(r.pos.x, S.groundAt(r.pos.x, r.pos.z) + HEIGHTS[r.height].eye, r.pos.z), d = r.aim.clone().sub(eye);
+  p.yaw = Math.atan2(-d.x, -d.z); p.pitch = 0;
+  updateCamera(); S.update(G.time, cam); modelTick(G.time, 0);
+  Object.assign(p, spotAim(r, o));
+  if (r.jitter) { p.yaw += r.jitter.yaw; p.pitch += r.jitter.pitch; }
+  updateCamera(); S.update(G.time, cam); modelTick(G.time, 0);
+  // look before shooting: leaves or a post across her face or most of her body means another spot
+  if (M?.root.visible) {
+    const k = M.keypoints(), top = project(k.headTop), chin = project(k.chin), fc = project(k.face), hw = Math.abs(chin.y - top.y) * 0.42 / o.aspect;
+    const v = subjectVisibility({ x0: fc.x - hw, x1: fc.x + hw, y0: top.y, y1: chin.y });
+    if (v.face < 0.85 || v.body < ({ foreground: 0.45, walk: 0.85 }[r.style] ?? 0.65)) return null;
+  }
+  // nor with a softbox, a wall or a boulder right in front of the lens filling part of the frame
+  // (plants low in the frame are a soft foreground, so the bottom row does not count)
+  let near = 0;
+  for (let y = 0; y < 3; y++) for (let x = 0; x < 6; x++) { const h = raycastHit((x + 0.5) / 6, (y + 0.5) / 4); if (!h.sky && !h.ground && !h.model && h.d < 2.5) near++; }
+  if (near >= 3) return null;
+  // meter (the AI locks exposure on the face for spot metering, then recomposes) and focus
+  pipe.renderLive(S.scene, cam, baseP(s, o, { evCam: S.sceneEV, N: o.nMin, t: 1 / 125, iso: 100 }, 5200), vfSize.w, vfSize.h);
+  const f = faceScreen();
+  const spotM = s.dev === 'canon' && (s.meter === 'spot' || s.meter === 'partial');
+  const mr = meterRead(pipe.readMeter(), s, spotM && f ? f : { x: 0.5, y: 0.5 }, f, false, null);
+  const ex = resolveExposure(s, o, mr.ev, { tripod: p.tripod });
+  const kp = M?.root.visible ? M.keypoints() : null;
+  s.focusDist = Math.max(o.minFocus, f ? eyeDistance(f.kp) : kp ? cam.position.distanceTo(kp.center) : deepFocus(s, o, ex.N));
+  const K = wbOf(s, mr.k ?? S.kelvin);
+  const P = baseP(s, o, ex, K);
+  const tExp = s.dev === 'iphone' && s.mode === 'night' ? ex.nightT : s.dev === 'iphone' && s.liveLong ? 2.0 : ex.t;
+  const omega = shakeRate(s, o, p.tripod);
+  const { n, shakePx, t0, poseFrame } = exposureFrames(o, tExp, omega, 120);
+  const shot = await pipe.capture(S.scene, cam, P, width, Math.round(width / DEVICES[s.dev].aspect), n, poseFrame, null);
+  poseFrame(-1, n);
+  const A = analyse(shot, { s, o, ex, K, tExp, omega, shakePx, t0, P });
+  const learner = learnerFor();
+  let taste = null;
+  if (learner.n >= 3) { taste = learner.score(extractFeatures(shot).vec); if (taste) taste.kind = learnerKind(); }
+  const R = judge(G.level, A, { taste, penalty: 0 });
+  const recipe = { dev: s.dev, settings: s, pos: { x: p.pos.x, z: p.pos.z }, height: p.height, yaw: p.yaw, pitch: p.pitch, tripod: p.tripod, time: r.time,
+    pose: r.pose, poseName: r.poseName || null, yawJ: r.yawJ, style: r.style, title: r.title, why: r.why, fits: r.fits };
+  return { id: Date.now() + Math.floor(Math.random() * 1e4), level: G.level, R, A, canvas: shot, exif: exifLine(s, o, ex, tExp), recipe };
+}
+async function aiBatch({ tries = BATCH.tries, keep = BATCH.keep, dev = G.dev, width = 1440, onProgress } = {}) {
+  if (G.busy || G.screen !== 'shoot') return [];
+  const L = G.level, M = G.model, ms = G.modelState, pl = G.player;
+  const saved = { pos: pl.pos.clone(), yaw: pl.yaw, pitch: pl.pitch, roll: pl.roll, height: pl.height, tripod: pl.tripod, time: G.time, pose: ms.poseId, yawOffset: ms.yawOffset, spot: ms.spot.clone() };
+  const portrait = !!(M && M.root.visible);
+  const ctx = { portrait, time0: G.time, pose0: ms.poseId, pool: portrait ? posePool(L, G.scene).filter(id => allPoses().some(p => p.id === id)) : [], used: new Set(), spotCache: new Map(), start: Math.floor(Math.random() * 6) };
+  G.busy = true;
+  const markers = G.markers?.visible;
+  if (G.markers) G.markers.visible = false;
+  const out = [];
+  try {
+    // a try that finds the model hidden is skipped before the shutter, so allow a few spare tries
+    for (let i = 0; i < tries + 8 && out.length < tries; i++) {
+      const r = aiRecipe(i, dev, ctx);
+      onProgress?.(out.length, tries, r);
+      await new Promise(requestAnimationFrame);
+      if (!r) continue;
+      try { const e = await aiShoot(r, width); if (e) out.push(e); } catch (e) { console.warn('AI shot', e); }
+    }
+  } finally {
+    Object.assign(pl, { yaw: saved.yaw, pitch: saved.pitch, roll: saved.roll, height: saved.height, tripod: saved.tripod }); pl.pos.copy(saved.pos);
+    G.time = saved.time;
+    if (portrait && ms.poseId !== saved.pose) applyPose(saved.pose, true);
+    ms.yawOffset = saved.yawOffset; ms.spot.copy(saved.spot);
+    if (G.markers) G.markers.visible = markers;
+    updateCamera(); G.scene.update(G.time, cam); modelTick(G.time, 0);
+    renderer.setSize(vfSize.w, vfSize.h, false);
+    G.busy = false;
+  }
+  const best = pickBest(out, keep);
+  for (const e of best) e.url = e.canvas.toDataURL('image/jpeg', 0.9);
+  return best;
+}
+// Step into an AI frame: same place, height, framing, pose and settings. Counts as opening the spot map.
+function useRecipe(r) {
+  if (!G.attempt.opened.includes(SPOT_HINT)) { G.attempt.opened.push(SPOT_HINT); updateHintCost(); }
+  if (r.dev !== G.dev) { G.dev = r.dev; layoutVF(); }
+  Object.assign(st(), r.settings); persistSettings();
+  if (r.pose && G.model?.root.visible && !G.modelState.walking) { applyPose(r.pose, true); G.modelState.yawOffset += r.yawJ || 0; }
+  if (G.modelState.walking) G.time = r.time;
+  const p = G.player;
+  p.pos.set(r.pos.x, 0, r.pos.z); p.height = r.height; p.roll = 0; p.yaw = r.yaw; p.pitch = r.pitch; p.tripod = !!r.tripod;
   updateCamera(); buildPanel();
-  vfMsg(`Vị trí ${sp.label} · tầm máy ${HEIGHT_NAMES[sp.height].toLowerCase()}`, 2200);
+  G.af.target = st().focusDist; G.af.lock = null;
   if (G.model?.root.visible) setTimeout(() => { const f = faceScreen(); if (f) focusAt(f.x, f.y, false); }, 400);
+  toast(`Đã đứng vào góc AI chụp${r.title ? ': ' + r.title : ''}. Bấm chụp để thử.`, 3200);
+}
+
+function aiCard(e, parent) {
+  const R = e.R, rc = e.recipe || {};
+  const used = G.attempt.opened.includes(SPOT_HINT);
+  return el('div', { class: 'ai-card' },
+    el('button', { class: 'ai-img', 'aria-label': 'Xem chấm điểm tấm này', onclick: () => openAIShot(e, parent) },
+      el('img', { src: e.url, alt: rc.title || 'Ảnh mẫu AI', loading: 'lazy' }), el('span', { class: 'ai-score', text: `${R.total} · ${'★'.repeat(R.stars)}${'☆'.repeat(3 - R.stars)}` })),
+    el('div', { class: 'ai-meta' },
+      el('b', { text: rc.title || 'Ảnh mẫu' }),
+      el('small', { class: 'muted', text: [rc.poseName, rc.dev === 'iphone' ? 'iPhone 15 Pro' : 'Canon 800D', e.builtIn ? 'có sẵn' : e.saved ? 'AI chụp trên máy bạn' : 'vừa chụp'].filter(Boolean).join(' · ') }),
+      el('div', { class: 'exif', text: e.exif }),
+      rc.why?.length ? el('ul', { class: 'ai-why' }, ...rc.why.filter(Boolean).slice(0, 2).map(t => el('li', { text: t }))) : null,
+      el('div', { class: 'row', style: { justifyContent: 'flex-start', gap: '6px', flexWrap: 'wrap', marginTop: 'auto' } },
+        el('button', { class: 'btn small primary', onclick: () => { parent.close(); useRecipe(rc); }, text: used ? 'Thử góc này' : `Thử góc này (−${HINT_COST[SPOT_HINT]})` }),
+        el('button', { class: 'btn small', onclick: () => downloadShot(e), text: 'Lưu ảnh' }))));
+}
+function openAIShot(e, parent) {
+  showResult({ ...e, level: e.level || G.level }, { onTry: () => { parent.close(); useRecipe(e.recipe); } });
+}
+function showAIShots() {
+  const L = G.level;
+  const grid = el('div', { class: 'ai-grid' });
+  const status = el('span', { class: 'note' });
+  const bar = el('i'), barText = el('span');
+  const prog = el('div', { class: 'ai-prog', hidden: true }, bar, barText);
+  let pool = [];
+  const draw = () => {
+    const set = drawSet(pool, BATCH.show);
+    grid.replaceChildren(...set.map(e => aiCard(e, m)));
+    if (!set.length) grid.append(el('p', { class: 'muted', text: 'Chưa có ảnh mẫu cho màn này. Nhấn "AI chụp bộ mới" để AI chụp ngay trong cảnh.' }));
+  };
+  const refresh = async (show = true) => {
+    pool = [...await savedFor(L.id), ...await libraryFor(L.id)];
+    const nb = pool.filter(e => e.builtIn).length, ns = pool.length - nb;
+    status.textContent = `Kho ảnh màn này: ${nb} ảnh có sẵn${ns ? ` · ${ns} ảnh AI chụp trên máy bạn` : ''}`;
+    if (show) draw();
+  };
+  const again = el('button', { class: 'btn', onclick: draw, text: 'Đổi bộ khác' });
+  const shoot = el('button', { class: 'btn primary', text: 'AI chụp bộ mới tại đây' });
+  shoot.onclick = async () => {
+    again.disabled = shoot.disabled = true; prog.hidden = false;
+    const list = await aiBatch({ onProgress: (i, n, r) => { bar.style.width = `${(i + 0.5) / n * 100}%`; barText.textContent = `AI đang chụp thử tấm ${i + 1}/${n}${r?.title ? ' · ' + r.title : ''}${r?.poseName ? ' · dáng ' + r.poseName.toLowerCase() : ''}`; } });
+    if (list.length) { bar.style.width = '100%'; barText.textContent = 'Đang lưu ảnh vào máy…'; await saveShots(L.id, list); await refresh(false); }
+    prog.hidden = true; again.disabled = shoot.disabled = false;
+    if (!list.length) { toast('AI chưa chụp được tấm nào ở đây. Thử đặt mẫu ra chỗ thoáng hơn (phím M).'); return; }
+    grid.replaceChildren(...list.map(e => aiCard(e, m)));
+    toast(`AI đã thử ${BATCH.tries} tấm, giữ lại ${list.length} tấm điểm cao nhất và lưu trên máy bạn.`, 3200);
+  };
+  const content = el('div', { class: 'ai-wrap' },
+    el('p', { class: 'note', style: { margin: 0 }, text: `AI đóng vai nhiếp ảnh gia trong đúng bối cảnh này: thử nhiều góc đứng, tầm máy, dáng mẫu và cài đặt máy, chấm bằng cùng thang điểm với bạn rồi giữ lại những tấm đẹp nhất. Xem ảnh và thông số thì miễn phí. Nút "Thử góc này" đưa bạn tới đúng chỗ, cài sẵn máy, tính như mở Bản đồ góc chụp (−${HINT_COST[SPOT_HINT]} điểm).` }),
+    prog, grid,
+    el('div', { class: 'row', style: { justifyContent: 'flex-start', gap: '8px', flexWrap: 'wrap' } }, again, shoot, status));
+  const m = modal(`Ảnh mẫu AI · ${L.free ? 'Chụp tự do · ' + G.scene.meta.name : L.title}`, content);
+  refresh().then(() => { if (!pool.length) shoot.click(); });
 }
 function showObjectives() {
   const L = G.level;
@@ -1267,7 +1621,9 @@ function showObjectives() {
     el('p', { style: { margin: 0 }, text: L.brief }),
     L.objectives.length ? el('ul', { class: 'objectives' }, ...L.objectives.map(o => el('li', { text: o.text }))) : el('p', { class: 'muted', text: 'Không có nhiệm vụ cụ thể.' }),
     el('p', { class: 'note', text: L.objectives.length ? 'Thang điểm: Nhiệm vụ 32 · Bố cục 17 · Hậu cảnh 14 · Phơi sáng 14 · Độ nét 14 · Ánh sáng & màu 9. Có bộ học AI thì Gu AI chiếm 15%.' : 'Thang điểm: Bố cục 26 · Phơi sáng 21 · Độ nét 21 · Hậu cảnh 18 · Ánh sáng & màu 14. Có bộ học AI thì Gu AI chiếm 15%.' }),
-    el('button', { class: 'btn primary', onclick: () => m.close(), text: 'Bắt đầu chụp' }));
+    el('div', { class: 'row', style: { justifyContent: 'flex-start', gap: '8px' } },
+      el('button', { class: 'btn primary', onclick: () => m.close(), text: 'Bắt đầu chụp' }),
+      el('button', { class: 'btn', onclick: () => { m.close(); showAIShots(); }, text: 'Xem ảnh mẫu AI' })));
   const m = modal(L.free ? 'Chụp tự do' : L.title, c, { wide: false });
 }
 function showGallery() {
@@ -1306,13 +1662,29 @@ function refreshModelDrawer() {
   const ms = G.modelState;
   const sw = (m) => el('span', { class: 'sw' }, ...(m.swatch || [m.skin, m.hair.color, m.top.color, m.bottom.color]).map(c => el('i', { style: { background: c } })));
   const models = el('div', { class: 'list' }, ...allModels().map(m => el('button', { class: 'item', 'aria-pressed': String(G.model?.params.name === m.name), onclick: () => { setModel(m); G.model.root.visible = ms.visible; refreshModelDrawer(); } }, sw(m), el('span', { class: 'grow' }, el('b', { text: m.name }), el('small', { text: m.real || m.anime ? `${m.desc}` : `${m.height.toFixed(2)} m · dựng tham số · ${topName(m.top.type)}${m.custom ? ' · tạo từ ảnh' : ''}` })))));
-  const poses = el('div', { class: 'list' }, ...allPoses().map(p => {
+  const poseItem = (p) => {
     const on = ms.poseId === p.id;
     return el('div', {},
       el('button', { class: 'item', style: { width: '100%' }, 'aria-pressed': String(on), onclick: () => { ms.walking = false; applyPose(p.id); } },
         el('span', { class: 'grow' }, el('b', { text: p.name }), el('small', { text: p.best || (p.custom ? 'Tư thế rút từ clip' : '') }))),
       on && p.guide?.length ? el('ul', { class: 'objectives', style: { padding: '8px 4px 4px 6px' } }, ...p.guide.map(g => el('li', { text: g }))) : null);
-  }));
+  };
+  const all = allPoses();
+  const poses = el('div', {},
+    el('div', { class: 'list' }, ...all.filter(p => !p.group).map(poseItem)),
+    el('span', { class: 'lbl', style: { display: 'block', margin: '10px 0 4px' }, text: 'Dáng chụp theo Bách Hóa Xanh' }),
+    el('div', { class: 'list' }, ...all.filter(p => p.group === 'bhx').map(poseItem)));
+  const of = ms.outfit, cur = OUTFITS.find(o => o.id === of.id) || OUTFITS[0];
+  const cols = of.colors || cur.colors || [];
+  const wardrobe = el('div', { class: 'grp' }, el('span', { class: 'lbl', text: 'Trang phục' }),
+    el('div', { class: 'list' }, ...OUTFITS.map(o => el('button', { class: 'item', 'aria-pressed': String(of.id === o.id), onclick: () => changeOutfit({ id: o.id, colors: null, hat: o.hat && of.hat === 'none' ? o.hat : of.hat }) },
+      el('span', { class: 'sw' }, ...(o.colors || ['#888', '#555']).map(c => el('i', { style: { background: c } }))),
+      el('span', { class: 'grow' }, el('b', { text: o.name }), el('small', { text: o.desc }))))),
+    cur.colors ? el('div', { class: 'row', style: { justifyContent: 'flex-start', gap: '10px' } },
+      el('label', { class: 'note' }, 'Màu chính ', el('input', { type: 'color', value: cols[0], onchange: (e) => changeOutfit({ colors: [e.target.value, cols[1]] }) })),
+      el('label', { class: 'note' }, 'Màu phụ ', el('input', { type: 'color', value: cols[1], onchange: (e) => changeOutfit({ colors: [cols[0], e.target.value] }) }))) : null,
+    el('div', { class: 'row' }, el('span', { class: 'lbl', text: 'Mũ, phụ kiện' }), seg(Object.entries(HATS), of.hat || 'none', (v) => changeOutfit({ hat: v }), 'Mũ')),
+    el('p', { class: 'note', text: 'Kiểu đồ lấy từ ảnh trong bài "45+ cách tạo dáng chụp ảnh" của Bách Hóa Xanh. Đồ được may theo khung xương nên cử động theo mọi tư thế.' }));
   const lights = G.sceneId === 'studio' ? el('div', { class: 'grp' }, el('span', { class: 'lbl', text: 'Sơ đồ đèn studio' }),
     seg(Object.entries(STUDIO_LIGHTS).map(([k, v]) => [k, v.name]), ms.light || 'rembrandt', (v) => { ms.light = v; G.scene.applyLight(v); applyEnvironment(renderer, G.scene); refreshModelDrawer(); }, 'Đèn')) : null;
   drawer.replaceChildren(
@@ -1328,6 +1700,7 @@ function refreshModelDrawer() {
       el('div', { class: 'row' }, el('span', { class: 'lbl', text: 'Xoay người' }), el('input', { type: 'range', id: 'model-yaw', min: -180, max: 180, step: 5, value: Math.round(ms.yawOffset * 180 / Math.PI), oninput: (e) => { ms.yawOffset = +e.target.value * Math.PI / 180; } })),
       lights,
       el('div', { class: 'grp' }, el('span', { class: 'lbl', text: 'Hướng dẫn tạo dáng' }), el('ul', { class: 'objectives' }, ...POSE_SHORT_GUIDE.map(t => el('li', { text: t })))),
+      wardrobe,
       el('div', { class: 'grp' }, el('span', { class: 'lbl', text: 'Tư thế' }), poses),
       el('div', { class: 'grp' }, el('span', { class: 'lbl', text: 'Người mẫu' }), models,
         el('div', { class: 'row', style: { justifyContent: 'flex-start', gap: '6px', flexWrap: 'wrap' } },
@@ -1358,6 +1731,79 @@ function importVRM() {
 }
 export function topName(t) { return { tshirt: 'áo thun', shirt: 'sơ mi', jacket: 'áo khoác', dress: 'đầm', aodai: 'áo dài', tank: 'áo ba lỗ' }[t] || t; }
 
+// ------------------------------------------------------------------ scenes from the player's photos
+function photoLevel(c) {
+  const n = c.files.length;
+  return {
+    id: 'photo-' + c.id, scene: 'photo:' + c.id, cat: 'free', free: true, photo: c, model: 'vrm-hina', pose: 'contrapposto', title: c.name, cover: c.cover,
+    sceneInfo: { name: c.name, sub: `${c.reading.kindName} · dựng từ ${n} ảnh`, tone: c.reading.palette.slice(0, 2) },
+    objectives: [], hints: FREE_LEVELS[0].hints,
+    brief: `Bối cảnh dựng từ ${n} ảnh của bạn. AI đọc được: ${c.reading.lines.join('. ')}.`,
+  };
+}
+function readingBox(reading, pano) {
+  return el('div', { class: 'ps-read' },
+    el('b', { text: 'AI đọc được từ bộ ảnh' }),
+    el('ul', { class: 'objectives' }, ...reading.lines.map(t => el('li', { text: t }))),
+    el('div', { class: 'ps-pal', 'aria-label': 'Bảng màu chủ đạo' }, ...reading.palette.map(c => el('i', { style: { background: c }, title: c }))),
+    pano ? el('img', { class: 'ps-pano', src: pano.toDataURL('image/jpeg', 0.8), alt: 'Ảnh toàn cảnh AI ghép từ bộ ảnh' }) : null,
+    el('p', { class: 'note', style: { margin: 0 }, text: 'Dải trên là ảnh toàn cảnh AI ghép quanh 360°: mẫu đứng trên chính mặt đất trong ảnh, ánh sáng và màu trời theo kết quả đọc ở trên.' }));
+}
+function showPhotoSetModal() {
+  let files = [], blobs = [], imgs = [], reading = null;
+  const thumbs = el('div', { class: 'thumbs', style: { gridTemplateColumns: 'repeat(auto-fill,minmax(84px,1fr))' } });
+  const result = el('div');
+  const name = el('input', { type: 'text', value: `Bộ ảnh ${new Date().toLocaleDateString('vi-VN')}`, maxlength: 40, 'aria-label': 'Tên bối cảnh', style: { flex: '1', minWidth: '160px' } });
+  const create = el('button', { class: 'btn primary', disabled: true, text: 'Tạo bối cảnh và vào chụp' });
+  const input = el('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true, onchange: (e) => { onFiles([...e.target.files]); e.target.value = ''; } });
+  const drop = el('div', { class: 'drop' }, el('b', { text: `Thả 1–${MAX_PHOTOS} ảnh chụp cùng một nơi` }), el('span', { text: 'Một bộ sưu tập: các góc khác nhau của cùng một bãi biển, quán cà phê, con phố… Kéo thả vào đây hoặc' }),
+    el('button', { class: 'btn small', onclick: () => input.click(), text: 'Chọn ảnh' }), input);
+  drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
+  drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+  drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('over'); onFiles([...e.dataTransfer.files]); });
+  async function onFiles(list) {
+    const pics = list.filter(f => f.type.startsWith('image/'));
+    if (list.length && !pics.length) { toast('Chỉ nhận tệp ảnh (JPG, PNG, WebP…).'); return; }
+    if (files.length + pics.length > MAX_PHOTOS) toast(`Mỗi bối cảnh dùng tối đa ${MAX_PHOTOS} ảnh, các ảnh sau bị bỏ qua.`);
+    files = [...files, ...pics].slice(0, MAX_PHOTOS);
+    create.disabled = true;
+    if (!files.length) { thumbs.replaceChildren(); result.replaceChildren(); return; }
+    result.replaceChildren(el('p', { class: 'muted', text: 'AI đang đọc ảnh…' }));
+    try {
+      blobs = await Promise.all(files.map(f => f._small || (f._small = shrink(f))));
+      imgs = await decodeAll(blobs);
+    } catch { result.replaceChildren(el('p', { class: 'muted', text: 'Không đọc được một trong các ảnh. Thử ảnh JPG hoặc PNG khác.' })); return; }
+    thumbs.replaceChildren(...blobs.map((b, i) => el('div', { class: 't' }, el('img', { src: URL.createObjectURL(b), alt: `Ảnh ${i + 1}` }),
+      el('button', { 'aria-label': 'Bỏ ảnh này', text: '×', onclick: () => { files.splice(i, 1); onFiles([]); } }))));
+    reading = readCollection(imgs);
+    result.replaceChildren(readingBox(reading, panorama(imgs, reading, 2048)));
+    create.disabled = false;
+  }
+  create.onclick = async () => {
+    create.disabled = true;
+    const id = 'c' + Date.now().toString(36);
+    const rec = { id, name: name.value.trim() || 'Bộ ảnh', at: Date.now(), files: blobs, reading, cover: drawToCanvas(imgs[0], 480, 320).toDataURL('image/jpeg', 0.8) };
+    if (!await saveCollection(rec)) toast('Không lưu được bộ ảnh trên máy này (bộ nhớ trình duyệt bị chặn). Bối cảnh chỉ dùng được trong lần chơi này.', 4000);
+    const L = photoLevel(rec);
+    G.photoLevels.push(L);
+    registerPhotoScene(L.scene, { canvas: panorama(imgs, reading), reading, meta: L.sceneInfo });
+    m.close(); startLevel(L.id);
+  };
+  const saved = G.photoLevels.length ? el('div', { class: 'list', style: { display: 'flex', flexDirection: 'column', gap: '6px' } },
+    el('div', { class: 'lbl', text: 'Bối cảnh đã tạo' }),
+    ...G.photoLevels.map(L => el('div', { class: 'item' },
+      el('img', { src: L.cover, alt: '', style: { width: '72px', height: '48px', objectFit: 'cover', borderRadius: '3px' } }),
+      el('div', { class: 'grow' }, el('b', { text: L.title }), el('small', { text: L.photo.reading.lines[0] })),
+      el('button', { class: 'btn small', onclick: () => { m.close(); startLevel(L.id); }, text: 'Chụp' }),
+      el('button', { class: 'btn small', onclick: async (e) => { await deleteCollection(L.photo.id); G.photoLevels = G.photoLevels.filter(x => x !== L); e.target.closest('.item').remove(); renderMenu(); }, text: 'Xóa' })))) : null;
+  const m = modal('Bối cảnh từ bộ ảnh của bạn', el('div', { style: { display: 'flex', flexDirection: 'column', gap: '12px' } },
+    drop, thumbs, result,
+    el('div', { class: 'row', style: { justifyContent: 'flex-start', gap: '8px', flexWrap: 'wrap' } }, name, create),
+    el('p', { class: 'note', style: { margin: 0 }, text: 'Ảnh và kết quả AI đọc được lưu trong trình duyệt trên máy này, không gửi đi đâu. Trong bối cảnh mới, nút "Ảnh mẫu AI" sẽ tự chụp thử một bộ ảnh đẹp.' }),
+    saved));
+}
+listCollections().then(list => { G.photoLevels = list.map(photoLevel); if (G.screen === 'menu') renderMenu(); });
+
 // ------------------------------------------------------------------ wiring
 $('nav-menu').onclick = () => showScreen('menu');
 $('nav-lab').onclick = () => { showScreen('lab'); openLab(); };
@@ -1366,12 +1812,14 @@ $('sh-back').onclick = () => showScreen('menu');
 $('sh-hint').onclick = showHints;
 $('sh-obj').onclick = showObjectives;
 $('sh-gallery').onclick = showGallery;
+$('sh-ai').onclick = showAIShots;
 $('sh-model').onclick = openModelDrawer;
 onSaveChange(() => { if (G.screen === 'menu') renderMenu(); });
 
 // warm the avatar cache so switching to a realistic model is instant
 setTimeout(() => { ANIME_MODELS.forEach(d => preloadVRM(d).catch(() => {})); REAL_MODELS.forEach(d => preloadReal(d).catch(() => {})); }, 1500);
 listImportedVRM().then(list => { G.importedVRM = list; });
+loadLibrary().then(lib => { G.lib = lib; if (G.screen === 'menu') renderMenu(); });
 initLab({ toast, getSave, save, onBack: () => showScreen('menu'), aiStatus: (t, on) => { const s = $('ai-status'); s.textContent = t; s.classList.toggle('on', !!on); } });
 
 function start(data) {
@@ -1382,4 +1830,4 @@ window.claude?.hot?.snapshot?.(() => ({ levelId: G.screen === 'shoot' ? G.level?
 if (window.claude?.hot?.ready) window.claude.hot.ready(start); else start(window.claude?.hot?.data ?? {});
 window.__G = G;
 // hooks for automated checks (pose audit, screenshots); harmless in normal play
-window.__phoiSangDebug = { applyPose: (id) => applyPose(id, true), setModel, allPoses, allModels, startLevel, modelTick: () => modelTick(G.time, 0) };
+window.__phoiSangDebug = { applyPose: (id) => applyPose(id, true), setModel, allPoses, allModels, startLevel, changeOutfit, modelTick: () => modelTick(G.time, 0), aiBatch, showAIShots, aiMeta: metaOf, maskOf: (root) => subjectVisibility(null, root), updateCamera, cam };

@@ -122,7 +122,7 @@ export const LEVELS = [
     hints: [
       'Muốn nước mượt cần tốc độ chậm ≥ 1/2 giây. Bật chân máy (phím T) để máy không rung.',
       'Trời sáng EV 12.5 nên dù khép f/22 vẫn chỉ được ~1/8s. Gắn kính lọc ND để chậm thêm. iPhone: bật Phơi sáng dài (Live).',
-      'Canon: chân máy, Tv 1″, ND64, ISO 100, ống 55–250 ở 100–150mm. iPhone: Live → Phơi sáng dài, chân máy.',
+      'Thác quay mặt về bờ phải của hồ: đi sang đó để nhìn thẳng vào dải nước. Canon: chân máy, Tv 1″, ND64, ISO 100, ống 55–250 ở 55–85mm. iPhone: 3×, Live → Phơi sáng dài, chân máy.',
     ],
   },
   {

@@ -6,6 +6,7 @@ import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
 import { clamp, lerp, smooth, makeNoise2D, fbm, mulberry32, kelvinColor, detailTexture, canvasTexture } from './util.js';
 import { forest, grassField, flowerBeds, groundTex, impostorForest } from './nature.js';
+import { EL_TOP, EL_BOT } from './photoscene.js';
 
 const GLSL_NOISE = /* glsl */`
 float hash2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -380,9 +381,10 @@ export const SCENES = [
 ];
 
 export function buildScene(id) {
-  const fn = { park: buildPark, beach: buildBeach, lake: buildLake, night: buildNight, studio: buildStudio }[id];
+  const photo = photoSets.get(id);
+  const fn = photo ? () => buildPhoto(photo) : { park: buildPark, beach: buildBeach, lake: buildLake, night: buildNight, studio: buildStudio }[id];
   const S = fn();
-  S.id = id; S.meta = SCENES.find(s => s.id === id);
+  S.id = photo ? 'photo' : id; S.meta = photo ? photo.meta : SCENES.find(s => s.id === id);
   let updaters = [];
   S.registerUpdates = () => { updaters = []; S.scene.traverse(o => { if (o.userData.update) updaters.push(o); }); };
   S.registerUpdates();
@@ -688,6 +690,7 @@ function buildLake() {
     },
     poi: [{ name: 'thác nước', pos: S0.clone().add(T0).multiplyScalar(0.5) }, { name: 'đầu cầu gỗ', pos: v3(7, 0.6, -36) }],
     waterfall: S0.clone().add(T0).multiplyScalar(0.5),
+    waterfallMesh: wf,
   };
 }
 
@@ -823,6 +826,51 @@ function buildNight() {
   };
 }
 
+// ---- a scene built from the player's own photos
+// The panorama (photoscene.js) is looked up by direction from a projection centre at eye height, on a dome
+// and on a flat floor alike, so the floor shows the photos' own ground and the model stands on it.
+const photoSets = new Map();
+export function registerPhotoScene(id, data) { photoSets.set(id, data); }
+export function hasPhotoScene(id) { return photoSets.has(id); }
+const PHOTO_VERT = /* glsl */`varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
+const PHOTO_FRAG = /* glsl */`
+uniform sampler2D tPano; uniform vec3 uC; uniform float uN, uTop, uBot, uScale, uFloor;
+varying vec3 vW;
+void main(){
+  vec3 d = normalize(vW - uC);
+  float u = fract(atan(d.x, -d.z) / 6.2831853 + 0.5 / uN);
+  float v = clamp((uTop - asin(clamp(d.y, -1.0, 1.0))) / (uTop - uBot), 0.001, 0.999);
+  gl_FragColor = vec4(texture2D(tPano, vec2(u, 1.0 - v)).rgb * uScale + uFloor, 1.0);
+}`;
+function buildPhoto({ canvas, reading: R }) {
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x000000);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = THREE.RepeatWrapping; tex.generateMipmaps = false; tex.minFilter = THREE.LinearFilter;
+  // the photos are already exposed: scale them so their average matches a grey card under this scene's lights,
+  // otherwise a dark sunset backdrop would leave the lit model glowing
+  const grey = 0.18 / Math.PI * (0.5 * R.sun.I + 2 * R.hemiI);
+  const uniforms = { tPano: { value: tex }, uC: { value: v3(0, 1.5, 0) }, uN: { value: Math.max(2, R.photos.length) }, uTop: { value: EL_TOP }, uBot: { value: EL_BOT }, uScale: { value: clamp(grey / Math.max(R.lum ?? 0.18, 0.01), 0.3, 12) }, uFloor: { value: grey * 0.03 } };
+  // crushed blacks in a photo would read as a bottomless hole to the averaging meter: real scenes never reach zero
+  const domeMat = new THREE.ShaderMaterial({ uniforms, vertexShader: PHOTO_VERT, fragmentShader: PHOTO_FRAG, side: THREE.BackSide, fog: false });
+  const floorMat = new THREE.ShaderMaterial({ uniforms, vertexShader: PHOTO_VERT, fragmentShader: PHOTO_FRAG, fog: false });
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(40, 96, 48), domeMat);
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(40, 96), floorMat); floor.rotation.x = -Math.PI / 2; floor.userData.ground = true;
+  const shade = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), new THREE.ShadowMaterial({ opacity: R.kind === 'overcast' ? 0.18 : 0.34 }));
+  shade.rotation.x = -Math.PI / 2; shade.position.y = 0.004; shade.receiveShadow = true;
+  scene.add(dome, floor, shade);
+  const { az, el } = R.sun, e = el * Math.PI / 180;
+  const sunDir = v3(Math.sin(az) * Math.cos(e), Math.sin(e), -Math.cos(az) * Math.cos(e)).normalize();
+  const lights = sunLights(scene, { dir: sunDir, K: R.kelvin, I: R.sun.I, sky: lin(...R.sky), ground: lin(...R.ground), hemiI: R.hemiI, extent: 14 });
+  const outdoor = R.kind !== 'indoor' && R.kind !== 'night';
+  return {
+    scene, sky: dome, sceneEV: R.sceneEV, kelvin: R.kelvin, sunDir: outdoor ? sunDir : null, sunLight: lights.sun, envGround: R.ground, judgeAs: R.kind === 'night' ? 'night' : null,
+    groundAt: () => 0, bounds: { minX: -11, maxX: 11, minZ: -11, maxZ: 11 }, walkable: (x, z) => x * x + z * z < 121,
+    spawn: { pos: v3(0, 0, 0.6), yaw: 0, pitch: -0.06 }, modelSpot: { pos: v3(0, 0, -4), yaw: 0 },
+    raycast: [floor, dome], horizon: { y: 1.5, far: true }, poi: [], motion: false,
+  };
+}
+
 // ---- studio
 let rectInit = false;
 export const STUDIO_LIGHTS = {
@@ -878,7 +926,7 @@ function buildStudio() {
     spawn: { pos: v3(0, 0, 3.3), yaw: 0, pitch: -0.02 },
     modelSpot: { pos: v3(0, 0, 0), yaw: 0 },
     seat: { pos: v3(0, 0, -0.15), yaw: 0, h: 0.64, stool },
-    raycast: [floor, cove, back, room], horizon: null, poi: [], motion: false,
+    raycast: [floor, cove, back, room, keyBox, fillBox], horizon: null, poi: [], motion: false,
     applyLight, lights: STUDIO_LIGHTS,
     envLights: () => [
       { pos: key.position.clone(), w: 1.0, h: 1.4, i: 4 * key.intensity / 9 },
@@ -896,7 +944,7 @@ export function applyEnvironment(renderer, S) {
   const env = new THREE.Scene();
   env.background = new THREE.Color(0x000000);
   if (S.sky) { const sky = S.sky.clone(); sky.position.set(0, 0, 0); env.add(sky); }
-  const gc = ENV_GROUND[S.id] || [0.05, 0.05, 0.05];
+  const gc = S.envGround || ENV_GROUND[S.id] || [0.05, 0.05, 0.05];
   const ground = new THREE.Mesh(new THREE.CircleGeometry(1500, 32), new THREE.MeshBasicMaterial({ color: lin(...gc) }));
   ground.rotation.x = -Math.PI / 2; ground.position.y = -1.6; env.add(ground);
   if (S.id === 'night') {
