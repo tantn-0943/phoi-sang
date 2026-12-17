@@ -1,10 +1,11 @@
-// Realistic photo models (Microsoft Rocketbox avatars, MIT licence) driven by the procedural skeleton:
-// the hidden Character does posing, walking, breathing and head-turns; every frame its bone
-// directions are retargeted onto the avatar's 3ds Max Biped rig. Its simple meshes stay on layer 1
-// as an invisible raycast proxy for autofocus.
+// Realistic photo models driven by the procedural skeleton: Microsoft Rocketbox avatars (MIT, 3ds Max Biped
+// rig) and Grab3D base meshes (CC0, Mixamo-style rig). The hidden Character does posing, walking, breathing
+// and head-turns; every frame its bone directions are retargeted onto the avatar's rig. Its simple meshes
+// stay on layer 1 as an invisible raycast proxy for autofocus.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { Character } from './character.js';
 import { measureBody, PoseSolver, skinLabel, limbAlign } from './posesolve.js';
@@ -12,12 +13,15 @@ import { captureRest } from './outfits.js';
 
 export const PROXY_LAYER = 1;
 export const REAL_MODELS = [
+  { id: 'g3-mai', real: true, name: 'Mai', file: 'models/grab3d/woman-base.glb', rig: 'mixamo', gender: 'f', height: 1.66, desc: 'Tả thực, chi tiết cao · tóc búi', swatch: ['#e9c6ae', '#3a2418', '#bdb6ae', '#2c2c30'] },
+  { id: 'g3-minh', real: true, name: 'Minh', file: 'models/grab3d/man-base.glb', rig: 'mixamo', gender: 'm', height: 1.74, desc: 'Tả thực, chi tiết cao · áo thun', swatch: ['#d9ad8c', '#2a1d15', '#a9a49c', '#2e3036'] },
   { id: 'rb-lan', real: true, name: 'Lan', file: 'models/rocketbox/Female_Adult_03.glb', gender: 'f', height: 1.63, desc: 'Tả thực · trang phục thường ngày', swatch: ['#e7c3a3', '#1b1513', '#c9b7a1', '#3c4a63'] },
   { id: 'rb-huy', real: true, name: 'Huy', file: 'models/rocketbox/Male_Adult_09.glb', gender: 'm', height: 1.74, desc: 'Tả thực · áo thun, quần jean', swatch: ['#d6aa86', '#141010', '#e8e4da', '#34445e'] },
   { id: 'rb-quan', real: true, name: 'Quân', file: 'models/rocketbox/Business_Male_02.glb', gender: 'm', height: 1.76, desc: 'Tả thực · com-lê', swatch: ['#d8ad8a', '#141010', '#2b2f38', '#2b2f38'] },
 ];
 
 const cache = {};
+let draco = null;
 // The avatars ship as base64 JSON next to the .glb (the artifact host serves .json, not .glb).
 function loadGLB(url) {
   if (!cache[url]) {
@@ -28,6 +32,8 @@ function loadGLB(url) {
       const s = atob(b64); const u = new Uint8Array(s.length);
       for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i);
       const l = new GLTFLoader(); l.setMeshoptDecoder(MeshoptDecoder);
+      if (!draco) { draco = new DRACOLoader(); draco.setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/libs/draco/'); }
+      l.setDRACOLoader(draco);
       return await new Promise((ok, fail) => l.parse(u.buffer, '', ok, fail));
     })();
     cache[url].catch(() => { delete cache[url]; });
@@ -36,21 +42,11 @@ function loadGLB(url) {
 }
 export function preloadReal(def) { return loadGLB(def.file); }
 
-const LIMBS = [ // avatar bone, driver joint from → to
-  ['Bip01 L UpperArm', 'upperArmL', 'foreArmL'], ['Bip01 L Forearm', 'foreArmL', 'handL'],
-  ['Bip01 R UpperArm', 'upperArmR', 'foreArmR'], ['Bip01 R Forearm', 'foreArmR', 'handR'],
-  ['Bip01 L Thigh', 'thighL', 'shinL'], ['Bip01 L Calf', 'shinL', 'footL'],
-  ['Bip01 R Thigh', 'thighR', 'shinR'], ['Bip01 R Calf', 'shinR', 'footR'],
-];
-const CHILD = { 'Bip01 L UpperArm': 'Bip01 L Forearm', 'Bip01 L Forearm': 'Bip01 L Hand', 'Bip01 R UpperArm': 'Bip01 R Forearm', 'Bip01 R Forearm': 'Bip01 R Hand', 'Bip01 L Thigh': 'Bip01 L Calf', 'Bip01 L Calf': 'Bip01 L Foot', 'Bip01 R Thigh': 'Bip01 R Calf', 'Bip01 R Calf': 'Bip01 R Foot' };
-// avatar bone ← driver joint whose rotation-from-rest is copied. Hands, feet and clavicles keep their
-// rest orientation relative to their parent, which follows the aimed limbs naturally.
-const TORSO = [['Bip01 Pelvis', 'hips'], ['Bip01 Spine', 'spine'], ['Bip01 Spine1', 'spine'], ['Bip01 Spine2', 'chest'], ['Bip01 Neck', 'neck'], ['Bip01 Head', 'head']];
-
-// Biped bones standing in for the canonical body parts of the pose solver
-const RB_BONES = { hips: 'Bip01 Pelvis', spine: 'Bip01 Spine', chest: 'Bip01 Spine2', neck: 'Bip01 Neck', head: 'Bip01 Head', shoulderL: 'Bip01 L Clavicle', shoulderR: 'Bip01 R Clavicle' };
-for (const S of ['L', 'R']) Object.assign(RB_BONES, { ['upperArm' + S]: `Bip01 ${S} UpperArm`, ['foreArm' + S]: `Bip01 ${S} Forearm`, ['hand' + S]: `Bip01 ${S} Hand`, ['thigh' + S]: `Bip01 ${S} Thigh`, ['shin' + S]: `Bip01 ${S} Calf`, ['foot' + S]: `Bip01 ${S} Foot` });
-function rbPart(name) {
+// ------------------------------------------------------------------ rig profiles
+// Each profile names the bones that stand in for the procedural skeleton's joints, the torso chain that copies
+// the driver's rotations, and how skinned bones map to the solver's body parts.
+const SOLVER_KEYS = ['hips', 'spine', 'chest', 'neck', 'head', 'shoulderL', 'shoulderR', 'upperArmL', 'foreArmL', 'handL', 'thighL', 'shinL', 'footL', 'upperArmR', 'foreArmR', 'handR', 'thighR', 'shinR', 'footR'];
+function bipedPart(name) {
   const n = (name || '').replace(/_/g, ' ');
   if (!n.startsWith('Bip01')) return null;
   const side = / L /.test(n) ? 'L' : / R /.test(n) ? 'R' : '';
@@ -69,6 +65,46 @@ function rbPart(name) {
   if (/Foot|Toe/.test(n)) return 'foot' + side;
   return null;
 }
+const BIPED = {
+  bones: { hips: 'Bip01 Pelvis', spine: 'Bip01 Spine', chest: 'Bip01 Spine2', neck: 'Bip01 Neck', head: 'Bip01 Head', shoulderL: 'Bip01 L Clavicle', shoulderR: 'Bip01 R Clavicle' },
+  torso: [['Bip01 Pelvis', 'hips'], ['Bip01 Spine', 'spine'], ['Bip01 Spine1', 'spine'], ['Bip01 Spine2', 'chest'], ['Bip01 Neck', 'neck'], ['Bip01 Head', 'head']],
+  face: { eyeL: 'Bip01 LEye', eyeR: 'Bip01 REye', nose: 'Bip01 MNose', lip: 'Bip01 MBottomLip' },
+  part: bipedPart,
+  fingerChains: (B, S) => [0, 1, 2, 3, 4].map(f => ({ thumb: f === 0, bones: ['', '1', '2'].map(k => B[`Bip01 ${S} Finger${f}${k}`]).filter(Boolean) })).filter(c => c.bones.length),
+  knuckles: (B, S) => { const k = [B[`Bip01 ${S} Finger11`], B[`Bip01 ${S} Finger21`]].filter(Boolean); return k.length ? k : null; },
+  fingers: (B, S) => { const i = B[`Bip01 ${S} Finger1`], l = B[`Bip01 ${S} Finger4`]; return i && l ? { index: i, little: l } : null; },
+};
+for (const S of ['L', 'R']) Object.assign(BIPED.bones, { ['upperArm' + S]: `Bip01 ${S} UpperArm`, ['foreArm' + S]: `Bip01 ${S} Forearm`, ['hand' + S]: `Bip01 ${S} Hand`, ['thigh' + S]: `Bip01 ${S} Thigh`, ['shin' + S]: `Bip01 ${S} Calf`, ['foot' + S]: `Bip01 ${S} Foot`, ['toe' + S]: `Bip01 ${S} Toe0` });
+// Mixamo-style names as exported by Meshy/Grab3D (Spine02 → Spine01 → Spine from the hips up), with or without
+// the "mixamorig" prefix. No finger, eye or face bones: the face is placed from the head's proportions.
+const MIXAMO = {
+  bones: { hips: 'Hips', spine: 'Spine02', chest: 'Spine', neck: 'neck', head: 'Head', headEnd: 'head_end', shoulderL: 'LeftShoulder', shoulderR: 'RightShoulder' },
+  torso: [['Hips', 'hips'], ['Spine02', 'spine'], ['Spine01', 'spine'], ['Spine', 'chest'], ['neck', 'neck'], ['Head', 'head']],
+  face: null,
+  part: (name) => {
+    const n = (name || '').replace(/^mixamorig[:_]?/i, '');
+    if (/^Hips$/i.test(n)) return 'hips';
+    if (/^Spine0?2$/i.test(n) || /^Spine0?1$/i.test(n)) return 'spine';
+    if (/^Spine$/i.test(n)) return 'chest';
+    if (/^neck$/i.test(n)) return 'neck';
+    if (/^head/i.test(n)) return 'head';
+    const S = /^Left/i.test(n) ? 'L' : /^Right/i.test(n) ? 'R' : '';
+    if (!S) return null;
+    if (/Shoulder$/i.test(n)) return 'shoulder' + S;
+    if (/ForeArm$/i.test(n)) return 'foreArm' + S;
+    if (/Arm$/i.test(n)) return 'upperArm' + S;
+    if (/Hand/i.test(n)) return 'hand' + S;
+    if (/UpLeg$/i.test(n)) return 'thigh' + S;
+    if (/Leg$/i.test(n)) return 'shin' + S;
+    if (/Foot|Toe/i.test(n)) return 'foot' + S;
+    return null;
+  },
+  // relaxed hands hang with the palms toward the thighs
+  palm: (S) => new THREE.Vector3(S === 'L' ? -1 : 1, 0, 0),
+};
+for (const [S, W] of [['L', 'Left'], ['R', 'Right']]) Object.assign(MIXAMO.bones, { ['upperArm' + S]: W + 'Arm', ['foreArm' + S]: W + 'ForeArm', ['hand' + S]: W + 'Hand', ['thigh' + S]: W + 'UpLeg', ['shin' + S]: W + 'Leg', ['foot' + S]: W + 'Foot', ['toe' + S]: W + 'ToeBase' });
+const RIGS = { biped: BIPED, mixamo: MIXAMO };
+const LIMB_KEYS = [['upperArm', 'foreArm'], ['foreArm', 'hand'], ['thigh', 'shin'], ['shin', 'foot']];
 
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _m = new THREE.Matrix4();
 
@@ -85,11 +121,13 @@ export class RealCharacter {
     this.wrap = new THREE.Group(); this.root.add(this.wrap);
     this.avatar = SkeletonUtils.clone(gltf.scene);
     this.wrap.add(this.avatar);
+    const R = this.R = RIGS[def.rig || 'biped'];
     this.bones = {};
     this.morphMeshes = [];
     this.avatar.traverse(o => {
-      // GLTFLoader sanitises node names (spaces become underscores); keep the Biped spelling as the key
-      if (o.isBone || o.type === 'Bone' || (o.name && o.name.startsWith('Bip01'))) this.bones[o.name.replace(/_/g, ' ')] = o;
+      // GLTFLoader sanitises node names (spaces become underscores); keep the Biped spelling as the key,
+      // and drop a "mixamorig" prefix so both naming styles share one table
+      if (o.isBone || o.type === 'Bone' || (o.name && o.name.startsWith('Bip01'))) this.bones[o.name.startsWith('Bip01') ? o.name.replace(/_/g, ' ') : o.name.replace(/^mixamorig[:_]?/i, '')] = o;
       if (o.isMesh) {
         o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false;
         o.raycast = () => {};
@@ -99,11 +137,14 @@ export class RealCharacter {
       }
     });
     this.wrap.updateMatrixWorld(true);
-    const foot = this.bonePos('Bip01 L Foot'), toe = this.bonePos('Bip01 L Toe0');
+    const B = (k) => R.bones[k];
+    this.B = B;
+    const foot = this.bonePos(B('footL')), toe = this.bonePos(B('toeL'));
     const fwd = toe.clone().sub(foot).setY(0).normalize();
     this.wrap.rotation.y = Math.atan2(-fwd.x, fwd.z) || 0; // toes forward → +Z
     this.wrap.updateMatrixWorld(true);
-    const box = new THREE.Box3().setFromObject(this.avatar);
+    // skinned bounds: the bind-pose box of a mesh exported with a scaled armature can be far off
+    const box = new THREE.Box3().setFromObject(this.avatar, def.rig === 'mixamo');
     const h = box.max.y - box.min.y;
     this.wrap.scale.setScalar(def.height / Math.max(h, 0.1));
     this.wrap.position.y = -box.min.y * this.wrap.scale.x;
@@ -116,11 +157,21 @@ export class RealCharacter {
       const q = new THREE.Quaternion(); mw.decompose(_v, q, _v2);
       this.rest.q[n] = q;
     }
-    for (const [n, c] of Object.entries(CHILD)) if (this.bones[n] && this.bones[c]) this.rest.dir[n] = this.bonePos(c, invRoot).sub(this.bonePos(n, invRoot)).normalize();
-    const pel = this.bones['Bip01 Pelvis'];
-    this.pelvisRest = pel ? this.bonePos('Bip01 Pelvis', invRoot) : null;
+    this.limbsMap = [];
+    for (const S of ['L', 'R']) for (const [a, b] of LIMB_KEYS) {
+      const n = B(a + S), c = B(b + S);
+      if (this.bones[n] && this.bones[c]) { this.rest.dir[n] = this.bonePos(c, invRoot).sub(this.bonePos(n, invRoot)).normalize(); this.limbsMap.push([n, a + S, b + S]); }
+    }
+    const pel = this.bones[B('hips')];
+    this.pelvisRest = pel ? this.bonePos(B('hips'), invRoot) : null;
     this.avatarHipY = this.pelvisRest ? this.pelvisRest.y : this.driver.rest.hipY;
-    const head = this.bonePos('Bip01 Head', invRoot);
+    const head = this.bonePos(B('head'), invRoot);
+    // no eye or face bones: eyes, nose and chin sit at fixed fractions of the head bone's length, kept in its frame
+    if (!R.face && this.bones[B('head')] && this.bones[B('headEnd')]) {
+      const hb = this.bones[B('head')], hl = this.bonePos(B('headEnd'), invRoot).distanceTo(head);
+      const at = (x, y, z) => hb.worldToLocal(head.clone().add(new THREE.Vector3(x * hl, y * hl, z * hl)).applyMatrix4(this.root.matrixWorld));
+      this.faceLocal = { eyeL: at(0.134, 0.51, 0.45), eyeR: at(-0.134, 0.51, 0.45), nose: at(0, 0.34, 0.51), chin: at(0, 0.02, 0.36) };
+    }
     this.topOffset = box.max.y * this.wrap.scale.x + this.wrap.position.y - head.y;
     this.driverRestQ = {};
     this.driver.root.updateMatrixWorld(true);
@@ -129,7 +180,7 @@ export class RealCharacter {
     }
     // limbs carry the driver's whole rotation (twist included) from a rest alignment with the driver
     this.driverLimbQ = {}; this.limbQ0 = {};
-    for (const [bn, from, to] of LIMBS) {
+    for (const [bn, from, to] of this.limbsMap) {
       if (!this.bones[bn] || !this.rest.dir[bn]) continue;
       const a = this.driver.j[from].getWorldPosition(new THREE.Vector3()).applyMatrix4(invRoot), c = this.driver.j[to].getWorldPosition(new THREE.Vector3()).applyMatrix4(invRoot);
       const q = new THREE.Quaternion(); _m.multiplyMatrices(invRoot, this.driver.j[from].matrixWorld).decompose(_v, q, _v2);
@@ -137,15 +188,15 @@ export class RealCharacter {
       this.limbQ0[bn] = limbAlign(this.rest.dir[bn], c.sub(a), this.rest.q[bn]);
     }
     // the avatar's own body measurements for floor, seat and hand contacts
-    const bones = {}; for (const [k, n] of Object.entries(RB_BONES)) if (this.bones[n]) bones[k] = this.bones[n];
+    const bones = {}; for (const k of SOLVER_KEYS) if (this.bones[B(k)]) bones[k] = this.bones[B(k)];
     const meshes = []; this.avatar.traverse(o => { if (o.isSkinnedMesh) meshes.push(o); });
     const rig = {
       root: this.root, bones, meshes, resetHands: true,
-      fingerChains: (S) => [0, 1, 2, 3, 4].map(f => ({ thumb: f === 0, bones: ['', '1', '2'].map(k => this.bones[`Bip01 ${S} Finger${f}${k}`]).filter(Boolean) })).filter(c => c.bones.length),
-      knuckles: (S) => { const k = [this.bones[`Bip01 ${S} Finger11`], this.bones[`Bip01 ${S} Finger21`]].filter(Boolean); return k.length ? k : null; },
-      fingers: (S) => { const i = this.bones[`Bip01 ${S} Finger1`], l = this.bones[`Bip01 ${S} Finger4`]; return i && l ? { index: i, little: l } : null; }, label: skinLabel(b => rbPart(b.name)),
-      eyeY: this.bones['Bip01 LEye'] ? this.bonePos('Bip01 LEye', invRoot).y : undefined,
-      moveHips: (dy) => { const p = this.bones['Bip01 Pelvis']; if (!p) return; const w = p.getWorldPosition(new THREE.Vector3()); w.y += dy; p.position.copy(p.parent.worldToLocal(w)); p.updateMatrixWorld(true); },
+      fingerChains: (S) => R.fingerChains?.(this.bones, S) || [],
+      knuckles: (S) => R.knuckles?.(this.bones, S) || null,
+      fingers: (S) => R.fingers?.(this.bones, S) || null, label: skinLabel(b => R.part(b.name)), palm: R.palm,
+      eyeY: R.face && this.bones[R.face.eyeL] ? this.bonePos(R.face.eyeL, invRoot).y : this.faceLocal ? this.bones[B('head')].localToWorld(this.faceLocal.eyeL.clone()).applyMatrix4(invRoot).y : undefined,
+      moveHips: (dy) => { const p = this.bones[B('hips')]; if (!p) return; const w = p.getWorldPosition(new THREE.Vector3()); w.y += dy; p.position.copy(p.parent.worldToLocal(w)); p.updateMatrixWorld(true); },
     };
     this.solver = new PoseSolver(rig, measureBody(rig));
     this.wardrobe(); // measured now, in the rest pose
@@ -175,7 +226,7 @@ export class RealCharacter {
       bone.updateMatrixWorld(true);
     };
     // pelvis height follows the driver's hips (sitting, walking bob)
-    const pel = this.bones['Bip01 Pelvis'];
+    const pel = this.bones[this.B('hips')];
     if (pel && this.pelvisRest) {
       const dp = this.driver.j.hips.position, ratio = this.avatarHipY / this.driver.rest.hipY;
       const drop = (this.driver.rest.hipY - dp.y) * ratio;
@@ -184,7 +235,7 @@ export class RealCharacter {
       pel.parent.updateMatrixWorld(true);
       pel.position.copy(pel.parent.worldToLocal(target));
     }
-    for (const [bn, dj] of TORSO) {
+    for (const [bn, dj] of this.R.torso) {
       const b = this.bones[bn]; if (!b) continue;
       this.driver.j[dj].getWorldQuaternion(_q);
       const delta = _q.multiply(_q2.copy(rootQ).multiply(this.driverRestQ[dj]).invert());
@@ -202,14 +253,14 @@ export class RealCharacter {
     const sm = ex?.smile ?? (this.driver.smile ? 0.4 : 0);
     this.morph('AK_44_MouthSmileLeft', sm); this.morph('AK_45_MouthSmileRight', sm);
     let lx = 0, ly = this.driver.gaze === 'down' ? -0.6 : 0;
-    const head = this.bones['Bip01 Head'];
+    const head = this.morphMeshes.length ? this.bones[this.B('head')] : null;
     if (head && camPos && this.driver.gaze === 'camera') {
       const inv = head.matrixWorld.clone().invert();
       const lp = camPos.clone().applyMatrix4(inv);
       const hq = head.getWorldQuaternion(new THREE.Quaternion());
       const fwdW = new THREE.Vector3(0, 0, 1).applyQuaternion(rootQ);
-      const toCam = camPos.clone().sub(this.bonePos('Bip01 Head')).normalize();
-      const right = new THREE.Vector3(1, 0, 0).applyQuaternion(hq.clone().multiply(this.rest.q['Bip01 Head'].clone().invert()).multiply(rootQ));
+      const toCam = camPos.clone().sub(this.bonePos(this.B('head'))).normalize();
+      const right = new THREE.Vector3(1, 0, 0).applyQuaternion(hq.clone().multiply(this.rest.q[this.B('head')].clone().invert()).multiply(rootQ));
       lx = THREE.MathUtils.clamp(toCam.dot(right) * 1.6, -0.7, 0.7);
       ly = THREE.MathUtils.clamp(toCam.y * 1.4, -0.5, 0.5);
       void lp; void fwdW;
@@ -222,8 +273,8 @@ export class RealCharacter {
   }
   // want = driverWorld × driverRest⁻¹ × alignedAvatarRest: same direction as the driver's limb, and the same twist
   limbs(rootQ, setWorld, armsOnly) {
-    for (const [bn, from] of LIMBS) {
-      const arm = bn.includes('Arm') || bn.includes('Forearm');
+    for (const [bn, from] of this.limbsMap) {
+      const arm = from.startsWith('upperArm') || from.startsWith('foreArm');
       if (armsOnly !== arm) continue;
       const b = this.bones[bn]; if (!b || !this.limbQ0[bn]) continue;
       this.driver.j[from].getWorldQuaternion(_q);
@@ -232,19 +283,21 @@ export class RealCharacter {
   }
 
   keypoints() {
-    const P = (n) => this.bonePos(n);
-    const eyeL = P('Bip01 LEye'), eyeR = P('Bip01 REye'), nose = P('Bip01 MNose'), head = P('Bip01 Head');
+    const B = this.B, P = (k) => this.bonePos(B(k)), F = this.R.face;
+    const hb = this.bones[B('head')];
+    const face = (k) => F ? this.bonePos(F[k]) : hb.localToWorld(this.faceLocal[k].clone());
+    const eyeL = face('eyeL'), eyeR = face('eyeR'), nose = face('nose'), head = P('head');
     const mid = eyeL.clone().add(eyeR).multiplyScalar(0.5);
-    const up = mid.clone().sub(P('Bip01 Neck')).normalize();
+    const up = mid.clone().sub(P('neck')).normalize();
     const fwd = nose.clone().sub(mid).normalize();
     return {
       eyeL, eyeR, nose: nose.clone().addScaledVector(fwd, 0.01), face: mid.clone().addScaledVector(up, -0.02),
-      headTop: head.clone().addScaledVector(up, this.topOffset), chin: P('Bip01 MBottomLip').addScaledVector(up, -0.045 * this.s),
-      neck: P('Bip01 Neck'), shoulderL: P('Bip01 L UpperArm'), shoulderR: P('Bip01 R UpperArm'),
-      elbowL: P('Bip01 L Forearm'), elbowR: P('Bip01 R Forearm'), wristL: P('Bip01 L Hand'), wristR: P('Bip01 R Hand'),
-      hipL: P('Bip01 L Thigh'), hipR: P('Bip01 R Thigh'), kneeL: P('Bip01 L Calf'), kneeR: P('Bip01 R Calf'),
-      ankleL: P('Bip01 L Foot'), ankleR: P('Bip01 R Foot'), toeL: P('Bip01 L Toe0'), toeR: P('Bip01 R Toe0'),
-      center: P('Bip01 Spine2'),
+      headTop: head.clone().addScaledVector(up, this.topOffset), chin: F ? face('lip').addScaledVector(up, -0.045 * this.s) : face('chin'),
+      neck: P('neck'), shoulderL: P('upperArmL'), shoulderR: P('upperArmR'),
+      elbowL: P('foreArmL'), elbowR: P('foreArmR'), wristL: P('handL'), wristR: P('handR'),
+      hipL: P('thighL'), hipR: P('thighR'), kneeL: P('shinL'), kneeR: P('shinR'),
+      ankleL: P('footL'), ankleR: P('footR'), toeL: P('toeL'), toeR: P('toeR'),
+      center: P('chest'),
     };
   }
   meshes() { const out = []; this.avatar.traverse(o => { if (o.isMesh) out.push(o); }); return out; }
@@ -254,7 +307,7 @@ export class RealCharacter {
     this.root.updateMatrixWorld(true);
     const meshes = []; this.avatar.traverse(o => { if (o.isSkinnedMesh) meshes.push(o); });
     const skin = meshes.find(o => /_body/i.test(o.material?.name || '')) || meshes[0];
-    return (this._W = { skin, hide: [], label: this.solver.rig.label, body: this.solver.body, rest: captureRest(skin, this.root), skinBone: (n) => this.bones[RB_BONES[n]], toon: null });
+    return (this._W = { skin, hide: [], label: this.solver.rig.label, body: this.solver.body, rest: captureRest(skin, this.root), skinBone: (n) => this.bones[this.B(n)], toon: null });
   }
   dispose() {
     this.driver.dispose();

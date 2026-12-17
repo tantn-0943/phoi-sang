@@ -105,6 +105,22 @@ function landmarks(R) {
 }
 const armT = (L, pt, side) => { const A = L.arm.find(a => a.s === side); if (!A?.a || !A?.w) return 0; const d = A.w.clone().sub(A.a); return pt.clone().sub(A.a).dot(d) / d.lengthSq(); };
 
+// Smooth vertex normals of the rest-pose body in root space, shared across UV seams so shells do not crack there.
+function restNormals(R, idx) {
+  if (R._restN) return R._restN;
+  const { P, n } = restSkin(R), N = new Float32Array(n * 3);
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  for (let t = 0; t < idx.length; t += 3) {
+    const i = idx[t], j = idx[t + 1], k = idx[t + 2];
+    a.fromArray(P, i * 3); b.fromArray(P, j * 3).sub(a); c.fromArray(P, k * 3).sub(a); b.cross(c);
+    for (const v of [i, j, k]) { N[v * 3] += b.x; N[v * 3 + 1] += b.y; N[v * 3 + 2] += b.z; }
+  }
+  const key = (i) => `${Math.round(P[i * 3] * 5000)},${Math.round(P[i * 3 + 1] * 5000)},${Math.round(P[i * 3 + 2] * 5000)}`;
+  const weld = new Map();
+  for (let i = 0; i < n; i++) { const k = key(i), w = weld.get(k); if (w) { w[0] += N[i * 3]; w[1] += N[i * 3 + 1]; w[2] += N[i * 3 + 2]; } else weld.set(k, [N[i * 3], N[i * 3 + 1], N[i * 3 + 2]]); }
+  for (let i = 0; i < n; i++) { const w = weld.get(key(i)), l = Math.hypot(w[0], w[1], w[2]) || 1; N[i * 3] = w[0] / l; N[i * 3 + 1] = w[1] / l; N[i * 3 + 2] = w[2] / l; }
+  return (R._restN = N);
+}
 // Grow a shell garment from the body skin: vertices whose part is listed and pass keep(), pushed out by thick (+extra)
 function shell(R, parts, keep, thick, extra, mat) {
   const src = R.skin, g = src.geometry, { P, part, n } = restSkin(R);
@@ -114,18 +130,19 @@ function shell(R, parts, keep, thick, extra, mat) {
   const idx = g.index ? g.index.array : Array.from({ length: n }, (_, i) => i);
   const tris = []; for (let t = 0; t < idx.length; t += 3) { const a = map[idx[t]], b = map[idx[t + 1]], c = map[idx[t + 2]]; if (a >= 0 && b >= 0 && c >= 0) tris.push(a, b, c); }
   if (!tris.length) return null;
-  let nrm = g.attributes.normal; if (!nrm) { const cg = g.clone(); cg.computeVertexNormals(); nrm = cg.attributes.normal; }
-  const geoScale = 1 / new THREE.Vector3().setFromMatrixScale(R.rest.rootToLocal).x;
+  const N = restNormals(R, idx);
   const pos = new Float32Array(m * 3), uv = new Float32Array(m * 2), si = new Uint16Array(m * 4), sw = new Float32Array(m * 4);
-  const SI = g.attributes.skinIndex, SW = g.attributes.skinWeight, v = new THREE.Vector3(), nn = new THREE.Vector3();
+  const SI = g.attributes.skinIndex, SW = g.attributes.skinWeight, v = new THREE.Vector3(), ki = [0, 0, 0, 0], kw = [0, 0, 0, 0];
   const L = landmarks(R);
   for (let i = 0; i < n; i++) {
     const j = map[i]; if (j < 0) continue;
     pt.fromArray(P, i * 3);
-    const off = (thick + (extra ? extra(pt, part[i]) : 0)) / geoScale;
-    v.fromBufferAttribute(g.attributes.position, i).addScaledVector(nn.fromBufferAttribute(nrm, i), off);
+    // push out along the rest-pose normal in metres, then back through this vertex's own skinning into bind space:
+    // correct whatever units or armature scale the file was exported with
+    const off = thick + (extra ? extra(pt, part[i]) : 0);
+    for (let k = 0; k < 4; k++) { ki[k] = si[j * 4 + k] = SI.getComponent(i, k); kw[k] = sw[j * 4 + k] = SW.getComponent(i, k); }
+    v.copy(toBind(R, new THREE.Vector3(P[i * 3] + N[i * 3] * off, P[i * 3 + 1] + N[i * 3 + 1] * off, P[i * 3 + 2] + N[i * 3 + 2] * off), ki, kw));
     pos.set([v.x, v.y, v.z], j * 3);
-    for (let k = 0; k < 4; k++) { si[j * 4 + k] = SI.getComponent(i, k); sw[j * 4 + k] = SW.getComponent(i, k); }
     // fabric coordinates in metres: around and along the arm for sleeves, around the body elsewhere
     const side = /L$/.test(part[i]) ? 'L' : 'R';
     if (/Arm|shoulder/.test(part[i]) && L.arm[0].a) {

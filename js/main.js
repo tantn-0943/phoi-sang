@@ -1797,7 +1797,8 @@ function refLevel(c, t, k) {
   return {
     id: 'ref-' + t.id, scene: 'photo:' + t.id, cat: est.person ? 'portrait' : 'landscape', ref: est, refSet: c, refIndex: k,
     title: `Chụp lại: ${c.name}${n > 1 ? ` · ${k + 1}/${n}` : ''}`, cover: t.cover,
-    model: est.person ? 'vrm-hina' : null, pose: est.person ? 'ref-' + t.id : 'stand',
+    // a photo of a real person is recreated with a realistic model; the drawer can swap it
+    model: est.person ? 'g3-mai' : null, pose: est.person ? 'ref-' + t.id : 'stand',
     sceneInfo: { name: c.name, sub: est.kindName, tone: ['#8a8578', '#2a2a2c'] },
     brief: est.person ? 'Chụp lại tấm ảnh bạn đưa vào: tìm đúng chỗ đứng, tầm máy, tiêu cự và khẩu độ để ra bức ảnh giống ảnh gốc nhất.' : 'Chụp lại tấm phong cảnh bạn đưa vào: cùng góc nhìn, cùng đường chân trời, cùng tông màu.',
     objectives: refObjectives(est), hints: refHints(est),

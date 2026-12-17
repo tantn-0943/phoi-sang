@@ -55,7 +55,7 @@ export function measureBody(rig) {
   // palm normal at rest (T-pose rigs: palms down), and the hands' rest local rotation
   body.palm = {};
   for (const s of ['L', 'R']) if (B['hand' + s]) {
-    body.palm[s] = localDir('hand' + s, palmNormal(rig, s, invRoot) || rig.palm || new THREE.Vector3(0, -1, 0));
+    body.palm[s] = localDir('hand' + s, palmNormal(rig, s, invRoot) || (typeof rig.palm === 'function' ? rig.palm(s) : rig.palm) || new THREE.Vector3(0, -1, 0));
     body.restLocal[s] = rig.bones['hand' + s].quaternion.clone();
   }
   for (const s of ['L', 'R']) if (rig.bones['shoulder' + s]) body.restLocal['shoulder' + s] = rig.bones['shoulder' + s].quaternion.clone();
