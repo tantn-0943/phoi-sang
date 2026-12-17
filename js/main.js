@@ -4,18 +4,19 @@ import { DEVICES, STYLES, WB_PRESETS, EV_COMP, AP_STOPS, MODE_NAMES, defaultSett
 import { PhotoPipeline } from './render.js';
 import { buildScene, SCENES, STUDIO_LIGHTS, applyEnvironment, applySky, registerPhotoScene, hasPhotoScene } from './scenes.js';
 import { MAX_PHOTOS, readCollection, panorama, shrink, decodeAll, listCollections, saveCollection, deleteCollection } from './photoscene.js';
+import { analyseTarget, paintOut, refObjectives, refHints, recipeSettings, toFrame, cropLike, likeness, poseLike } from './recreate.js';
 import { Character, PRESET_MODELS } from './character.js';
 import { PRESET_POSES, POSE_SHORT_GUIDE } from './poses.js';
 import { LEVELS, FREE_LEVELS, HINT_COST, STAR_AT, SPOT_HINT } from './levels.js';
 import { computeSpots, buildMarkers, drawSpotMap, HEIGHT_NAMES } from './spots.js';
-import { BATCH, posePool, settingsFor, choose, pick, walkAngle, pickBest, drawSet, loadLibrary, libraryFor, savedFor, saveShots, metaOf } from './aishots.js';
+import { BATCH, posePool, settingsFor, choose, pick, walkAngle, pickBest, drawSet, loadLibrary, libraryFor, savedFor, saveShots, metaOf, dbAll, dbDelete } from './aishots.js';
 import { create800D, AF_POINTS } from './body800d.js';
 import { REAL_MODELS, createRealCharacter, preloadReal, PROXY_LAYER } from './realmodel.js';
 import { coachTips } from './tips.js';
 import { OUTFITS, HATS, dressModel, setProps, setHat } from './outfits.js';
 import { ANIME_MODELS, createVRMCharacter, preloadVRM, parseVRM, vrmMetaText, saveImportedVRM, listImportedVRM } from './vrmmodel.js';
 import { imageStats, judge } from './scoring.js';
-import { extractFeatures, Learner, thumbOf } from './ai.js';
+import { extractFeatures, Learner, thumbOf, loadPoseModel, poseModelLoaded, detectPose, KP, SKELETON } from './ai.js';
 import { initStore, getSave, save, onSaveChange } from './store.js';
 import { shutterSound, focusBeep } from './audio.js';
 import { initLab, openLab } from './lab.js';
@@ -47,7 +48,7 @@ const G = {
   meter: { ev: 12, k: 5200, hist: new Float32Array(32), frame: 0 },
   modelState: { spot: new THREE.Vector3(), yaw: 0, yawOffset: 0, faceCam: true, visible: true, poseId: 'stand', walking: false, outfit: getSave().outfit || { id: 'goc', colors: null, hat: 'none' } },
   attempt: { hints: 0, shots: [] },
-  gallery: [], photoLevels: [],
+  gallery: [], refLevels: [], refPoses: [],
   time: 0, busy: false, moveModel: false,
   ex: null,
 };
@@ -93,7 +94,7 @@ function modal(title, content, { wide = true, onClose } = {}) {
   document.body.append(bg);
   return { close, box };
 }
-const allPoses = () => [...PRESET_POSES, ...getSave().poses.map(p => ({ ...p, custom: true }))];
+const allPoses = () => [...PRESET_POSES, ...getSave().poses.map(p => ({ ...p, custom: true })), ...G.refPoses];
 const allModels = () => [...ANIME_MODELS, ...(G.importedVRM || []), ...REAL_MODELS, ...PRESET_MODELS, ...getSave().characters.map(c => ({ ...c, custom: true }))];
 
 // ------------------------------------------------------------------ scene management
@@ -229,22 +230,23 @@ function updateCamera() {
 }
 
 // ------------------------------------------------------------------ levels
-function levelById(id) { return LEVELS.find(l => l.id === id) || FREE_LEVELS.find(l => l.id === id) || G.photoLevels.find(l => l.id === id); }
+function levelById(id) { return LEVELS.find(l => l.id === id) || FREE_LEVELS.find(l => l.id === id) || G.refLevels.find(l => l.id === id); }
 function isUnlocked(l) {
-  if (l.free) return true;
+  if (l.free || l.ref) return true;
   const list = LEVELS.filter(x => x.cat === l.cat);
   const i = list.indexOf(l);
   return i === 0 || (getSave().progress[list[i - 1].id]?.stars || 0) >= 1;
 }
 function startLevel(id) {
   const L = levelById(id); if (!L) return;
-  // a scene from the player's photos is built from its stored files the first time it opens
-  if (L.photo && !hasPhotoScene(L.scene)) {
-    toast('Đang dựng bối cảnh từ bộ ảnh…', 1800);
-    decodeAll(L.photo.files).then(imgs => { registerPhotoScene(L.scene, { canvas: panorama(imgs, L.photo.reading), reading: L.photo.reading, meta: L.sceneInfo }); startLevel(id); })
-      .catch(e => toast('Không mở được bộ ảnh này: ' + (e.message || e)));
+  // a level from the player's own photo is rebuilt from the stored file and the AI's reading of it
+  if (L.ref && !hasPhotoScene(L.scene)) {
+    toast('Đang dựng bối cảnh từ ảnh gốc…', 1800);
+    prepareRefScene(L).then(() => startLevel(id)).catch(e => { console.error(e); toast('Không mở được ảnh này: ' + (e.message || e)); });
     return;
   }
+  // the pose check on shots needs MoveNet: warm it up while the player frames
+  if (L.ref?.person) loadPoseModel().catch(() => {});
   G.level = L;
   G.attempt = { hints: 0, opened: [], shots: [] };
   clearMarkers();
@@ -312,20 +314,25 @@ function renderMenu() {
     const cover = L.cover || G.lib?.levels[L.id]?.[0]?.file && 'ai-shots/' + G.lib.levels[L.id][0].file;
     return el('button', { class: 'lvl' + (locked ? ' locked' : ''), disabled: locked, onclick: () => startLevel(L.id) },
       el('div', { class: 'thumb' + (cover ? ' photo' : ''), style: { background: cover ? `url("${cover}"), linear-gradient(160deg, ${sc.tone[0]}, ${sc.tone[1]})` : `linear-gradient(160deg, ${sc.tone[0]}, ${sc.tone[1]})` } },
-        el('span', { class: 'tag', text: L.free ? 'Tự do' : L.cat === 'portrait' ? 'Chân dung' : 'Phong cảnh' }),
+        el('span', { class: 'tag', text: L.ref ? 'Chụp lại' : L.free ? 'Tự do' : L.cat === 'portrait' ? 'Chân dung' : 'Phong cảnh' }),
         el('span', { class: 'num', text: L.free ? '∞' : String(i + 1).padStart(2, '0') })),
       el('div', { class: 'body' },
         el('b', { text: L.free ? sc.name : L.title }),
-        el('small', { text: L.free ? sc.sub : L.brief }),
-        el('div', { class: 'meta' }, el('span', { class: 'muted', text: L.free ? (p ? `Cao nhất ${p.best}` : 'Chưa chụp') : (p ? `Cao nhất ${p.best}/100` : sc.name) }), L.free ? null : stars)));
+        el('small', { text: L.ref ? L.ref.lines[L.ref.person ? 1 : 0] : L.free ? sc.sub : L.brief }),
+        el('div', { class: 'meta' }, el('span', { class: 'muted', text: L.free || L.ref ? (p ? `Cao nhất ${p.best}` : 'Chưa chụp') : (p ? `Cao nhất ${p.best}/100` : sc.name) }), L.free ? null : stars)));
   };
   $('lv-portrait').replaceChildren(...LEVELS.filter(l => l.cat === 'portrait').map(card));
   $('lv-landscape').replaceChildren(...LEVELS.filter(l => l.cat === 'landscape').map(card));
-  $('lv-free').replaceChildren(...FREE_LEVELS.map(card), ...G.photoLevels.map(card),
-    el('button', { class: 'lvl', onclick: showPhotoSetModal },
-      el('div', { class: 'thumb new' }, el('span', { class: 'tag', text: 'Bộ ảnh của bạn' }), el('span', { class: 'num', text: '+' })),
-      el('div', { class: 'body' }, el('b', { text: 'Bối cảnh từ bộ ảnh' }),
-        el('small', { text: `Thả 1–${MAX_PHOTOS} ảnh chụp cùng một nơi. AI đọc ánh sáng, màu và đường chân trời rồi dựng thành bối cảnh để chụp.` }))));
+  $('lv-free').replaceChildren(...FREE_LEVELS.map(card));
+  $('lv-ref').replaceChildren(...G.refLevels.map((L, i) => {
+    const del = el('button', { class: 'lvl-del', 'aria-label': 'Xóa ảnh mẫu này', title: 'Xóa ảnh mẫu này', text: '×' });
+    confirmClick(del, () => deleteTarget(L), 'Xóa?');
+    return el('div', { class: 'lvl-wrap' }, card(L, i), del);
+  }),
+    el('button', { class: 'lvl', onclick: showRefModal },
+      el('div', { class: 'thumb new' }, el('span', { class: 'tag', text: 'Ảnh của bạn' }), el('span', { class: 'num', text: '+' })),
+      el('div', { class: 'body' }, el('b', { text: 'Thêm ảnh mẫu' }),
+        el('small', { text: `Đưa vào 1–${MAX_PHOTOS} ảnh đẹp bạn thích. AI đoán chỗ đứng, dáng, tầm máy, ống kính, ánh sáng rồi dựng lại để bạn chụp ra tấm giống hệt.` }))));
   const tools = [
     ['aesthetic', 'Học ảnh đẹp', `Đưa ảnh chân dung bạn thích vào, AI học gu và chấm thêm điểm. Đã học ${getSave().learners.aesthetic.length} ảnh.`],
     ['landscape', 'Học phong cảnh', `Bộ học riêng cho ảnh phong cảnh. Đã học ${getSave().learners.landscape.length} ảnh.`],
@@ -914,6 +921,7 @@ async function capture() {
   poseFrame(-1, n);
   const A = analyse(shot, { s, o, ex, K, tExp, omega, shakePx, t0, P });
   poseFrame(-1, n);
+  await refPoseCheck(A, shot);
   vfEl.classList.remove('blackout'); busy.classList.remove('show');
   G.time = t0 + tExp;
   renderer.setSize(vfSize.w, vfSize.h, false);
@@ -1201,7 +1209,36 @@ function analyse(shot, { s, o, ex, K, tExp, omega, shakePx, t0, P }) {
     A.trail = best;
   }
   A.skyLum = stats.region(0, 0, 1, 0.3);
+  const ref = G.level?.ref;
+  if (ref) {
+    const { f: sf, vec } = extractFeatures(cropLike(shot, ref));
+    const sub = A.subject, tgt = ref.person ? toFrame(ref, o.aspect, ref.eye) : null;
+    A.ref = {
+      like: likeness(vec, ref.f), toneD: sf.bright - ref.bright, warmD: sf.warmth - ref.warmth,
+      eyeD: tgt && sub?.inFrame && sub.anchor ? Math.hypot(sub.anchor.x - tgt.x, sub.anchor.y - tgt.y) : 9,
+      headTarget: ref.person ? ref.headFrac * (ref.aspect <= o.aspect ? 1 : o.aspect / ref.aspect) : null,
+      horizonD: ref.hy != null && A.horizonY != null ? Math.abs(A.horizonY - toFrame(ref, o.aspect, { x: 0.5, y: ref.hy }).y) : null,
+      blurTarget: refBlurTarget(ref), pose: null,
+    };
+  }
   return A;
+}
+// background blur the reference implies, worked out for the guessed lens at the guessed distance
+function refBlurTarget(ref) {
+  const s = { ...defaultSettings('canon'), ...recipeSettings(ref, 'canon', 1.5) }, o = optics(s);
+  s.focusDist = ref.D;
+  return cocOf(s, o, Math.max(o.nMin, s.N))(40);
+}
+// the model's pose in a shot against the person's pose in the reference (MoveNet on the matching crop)
+async function refPoseCheck(A, shot) {
+  const ref = G.level?.ref;
+  if (!A.ref || !ref.person || !poseModelLoaded()) return;
+  try {
+    const crop = cropLike(shot, ref);
+    const kps = await detectPose(crop);
+    A.ref.pose = poseLike(kps, ref.kps, ref.aspect);
+    A.ref.kps = kps;
+  } catch (e) { console.warn('pose check', e); }
 }
 
 // ------------------------------------------------------------------ result
@@ -1224,7 +1261,9 @@ function showResult(entry, { onTry } = {}) {
     el('div', { class: 'row' }, el('span', { class: 'note', text: 'Thích tấm này? Thêm vào bộ học để AI hiểu gu của bạn.' }),
       el('button', { class: 'btn small', onclick: (e) => { addShotToLearner(entry); e.target.disabled = true; e.target.textContent = 'Đã thêm'; }, text: 'Thêm vào bộ học' })));
   const content = el('div', { class: 'result' },
-    el('div', {}, el('img', { src: entry.url, alt: ai ? 'Ảnh mẫu AI chụp' : 'Ảnh vừa chụp' }), el('div', { class: 'exif', text: entry.exif })),
+    el('div', {}, el('img', { src: entry.url, alt: ai ? 'Ảnh mẫu AI chụp' : 'Ảnh vừa chụp' }), el('div', { class: 'exif', text: entry.exif }),
+      L.ref && L.refUrl ? el('div', { class: 'ref-cmp' }, el('img', { src: L.refUrl, alt: 'Ảnh gốc' }),
+        el('div', { class: 'exif', text: `Ảnh gốc${A?.ref ? ` · ảnh trên giống ${A.ref.like}%${A.ref.pose != null ? ` · dáng giống ${A.ref.pose}%` : ''}` : ''}` })) : null),
     el('div', { style: { display: 'flex', flexDirection: 'column', gap: '14px', minWidth: 0 } },
       el('div', { class: 'scorebig' }, el('span', { class: 'n', text: String(R.total) }), el('div', {}, stars, el('div', { class: 'muted', text: R.penalty ? `Điểm gốc ${R.base} − ${R.penalty} do mở gợi ý` : `Mốc sao: ${STAR_AT.join(' / ')}` }))),
       checks, bars, A ? coachBox(entry) : null, aiBox,
@@ -1242,7 +1281,7 @@ function coachBox(entry) {
   return el('div', { class: 'ai-box' }, el('b', { text: 'Mẹo từ nhiếp ảnh gia cho tấm này' }),
     el('div', { class: 'tip-list' }, ...tips.map(t => el('div', { class: 'tip' }, el('p', { text: t.t }), el('a', { href: t.src, target: '_blank', rel: 'noopener', text: 'Nguồn: ' + new URL(t.src).hostname.replace('www.', '') })))));
 }
-function nextLevel(L) { if (L.free) return null; const list = LEVELS.filter(x => x.cat === L.cat); return list[list.indexOf(L) + 1] || null; }
+function nextLevel(L) { if (L.free || L.ref) return null; const list = LEVELS.filter(x => x.cat === L.cat); return list[list.indexOf(L) + 1] || null; }
 async function addShotToLearner(entry) {
   const src = entry.canvas || await new Promise((ok, fail) => { const im = new Image(); im.onload = () => ok(im); im.onerror = fail; im.src = entry.url; });
   const f = extractFeatures(src);
@@ -1378,6 +1417,7 @@ function walkableAt(x, z) {
 }
 function aiRecipe(i, dev, ctx) {
   const L = G.level, S = G.scene, M = G.model;
+  if (L.ref) return refRecipe(dev, i);
   const r = { dev, time: ctx.time0 + Math.random() * 40, yawJ: 0, pose: null };
   if (!ctx.portrait) {
     const spots = ctx.spots ||= computeSpots({ level: L, scene: S, model: M, spot: G.modelState.spot.clone(), raycast: spotRaycast, dev });
@@ -1454,6 +1494,15 @@ function aiRecipe(i, dev, ctx) {
   return { ...r, settings: settingsFor(dev, sp.style, { ...defaultSettings(dev), ...sp.apply[dev] }), pos, height: sp.height, aim: sp.aim.clone(), place,
     pose, poseName: allPoses().find(p => p.id === pose)?.name, yawJ: (Math.random() - 0.5) * 0.4, style: sp.style, title: sp.title, why: sp.why, fits: sp.fits };
 }
+// How the AI thinks the reference was taken, as a recipe; later tries vary it a little.
+function refRecipe(dev, i = 0) {
+  const e = G.level.ref, j = i ? 1 : 0, rnd = () => (Math.random() - 0.5) * j;
+  const s = { ...defaultSettings(dev), ...recipeSettings(e, dev, DEVICES[dev].aspect) };
+  if (j && dev === 'canon' && s.lens !== 'nifty') s.focal = Math.round(s.focal * (1 + rnd() * 0.16));
+  if (j && dev === 'canon' && s.lens === 'nifty') s.N = pick([s.N, 1.8, 2.8]);
+  return { dev, settings: s, pos: { x: rnd() * 0.3, z: rnd() * 0.3 }, height: e.k, yaw: rnd() * 0.03, pitch: e.pitch + rnd() * 0.02, explicit: true, tripod: false,
+    time: G.time + Math.random() * 20, pose: null, yawJ: 0, style: 'ref', title: 'Chụp lại theo cách AI đoán', why: e.lines.slice(1, 3), fits: true };
+}
 // focus distance that keeps the nearest and farthest things in frame sharpest
 function deepFocus(s, o, N) {
   const ds = [];
@@ -1471,12 +1520,15 @@ async function aiShoot(r, width) {
   G.time = r.time;
   if (r.pose) G.modelState.yawOffset = (allPoses().find(x => x.id === r.pose)?.yawOffset || 0) * Math.PI / 180 + r.yawJ;
   cam.fov = verticalFov(o); cam.aspect = o.aspect; cam.updateProjectionMatrix();
-  // turn to the aim so the model faces the camera, then frame the way the spot's style wants
-  const eye = new THREE.Vector3(r.pos.x, S.groundAt(r.pos.x, r.pos.z) + HEIGHTS[r.height].eye, r.pos.z), d = r.aim.clone().sub(eye);
-  p.yaw = Math.atan2(-d.x, -d.z); p.pitch = 0;
-  updateCamera(); S.update(G.time, cam); modelTick(G.time, 0);
-  Object.assign(p, spotAim(r, o));
-  if (r.jitter) { p.yaw += r.jitter.yaw; p.pitch += r.jitter.pitch; }
+  if (r.explicit) { p.yaw = r.yaw; p.pitch = r.pitch; }
+  else {
+    // turn to the aim so the model faces the camera, then frame the way the spot's style wants
+    const eye = new THREE.Vector3(r.pos.x, S.groundAt(r.pos.x, r.pos.z) + HEIGHTS[r.height].eye, r.pos.z), d = r.aim.clone().sub(eye);
+    p.yaw = Math.atan2(-d.x, -d.z); p.pitch = 0;
+    updateCamera(); S.update(G.time, cam); modelTick(G.time, 0);
+    Object.assign(p, spotAim(r, o));
+    if (r.jitter) { p.yaw += r.jitter.yaw; p.pitch += r.jitter.pitch; }
+  }
   updateCamera(); S.update(G.time, cam); modelTick(G.time, 0);
   // look before shooting: leaves or a post across her face or most of her body means another spot
   if (M?.root.visible) {
@@ -1505,6 +1557,7 @@ async function aiShoot(r, width) {
   const shot = await pipe.capture(S.scene, cam, P, width, Math.round(width / DEVICES[s.dev].aspect), n, poseFrame, null);
   poseFrame(-1, n);
   const A = analyse(shot, { s, o, ex, K, tExp, omega, shakePx, t0, P });
+  await refPoseCheck(A, shot);
   const learner = learnerFor();
   let taste = null;
   if (learner.n >= 3) { taste = learner.score(extractFeatures(shot).vec); if (taste) taste.kind = learnerKind(); }
@@ -1618,13 +1671,16 @@ function showAIShots() {
 function showObjectives() {
   const L = G.level;
   const c = el('div', { style: { display: 'flex', flexDirection: 'column', gap: '12px' } },
+    L.ref && L.refUrl ? el('img', { class: 'ref-img', src: L.refUrl, alt: 'Ảnh gốc cần chụp lại' }) : null,
     el('p', { style: { margin: 0 }, text: L.brief }),
+    L.ref ? el('details', {}, el('summary', { text: 'AI đoán ảnh gốc được chụp thế nào (xem là lộ đáp án)' }), el('ul', { class: 'objectives' }, ...L.ref.lines.map(t => el('li', { text: t })))) : null,
     L.objectives.length ? el('ul', { class: 'objectives' }, ...L.objectives.map(o => el('li', { text: o.text }))) : el('p', { class: 'muted', text: 'Không có nhiệm vụ cụ thể.' }),
     el('p', { class: 'note', text: L.objectives.length ? 'Thang điểm: Nhiệm vụ 32 · Bố cục 17 · Hậu cảnh 14 · Phơi sáng 14 · Độ nét 14 · Ánh sáng & màu 9. Có bộ học AI thì Gu AI chiếm 15%.' : 'Thang điểm: Bố cục 26 · Phơi sáng 21 · Độ nét 21 · Hậu cảnh 18 · Ánh sáng & màu 14. Có bộ học AI thì Gu AI chiếm 15%.' }),
     el('div', { class: 'row', style: { justifyContent: 'flex-start', gap: '8px' } },
       el('button', { class: 'btn primary', onclick: () => m.close(), text: 'Bắt đầu chụp' }),
-      el('button', { class: 'btn', onclick: () => { m.close(); showAIShots(); }, text: 'Xem ảnh mẫu AI' })));
-  const m = modal(L.free ? 'Chụp tự do' : L.title, c, { wide: false });
+      el('button', { class: 'btn', onclick: () => { m.close(); showAIShots(); }, text: L.ref ? 'Xem AI chụp lại' : 'Xem ảnh mẫu AI' }),
+      L.ref ? el('button', { class: 'btn', onclick: () => { m.close(); useRecipe(refRecipe(G.dev, 0)); }, text: `Đứng vào chỗ AI đoán (−${HINT_COST[SPOT_HINT]})` }) : null));
+  const m = modal(L.free ? 'Chụp tự do' : L.title, c, { wide: !!L.ref });
 }
 function showGallery() {
   if (!G.gallery.length) { toast('Chưa có ảnh nào. Nhấn Space hoặc nút chụp.'); return; }
@@ -1673,7 +1729,9 @@ function refreshModelDrawer() {
   const poses = el('div', {},
     el('div', { class: 'list' }, ...all.filter(p => !p.group).map(poseItem)),
     el('span', { class: 'lbl', style: { display: 'block', margin: '10px 0 4px' }, text: 'Dáng chụp theo Bách Hóa Xanh' }),
-    el('div', { class: 'list' }, ...all.filter(p => p.group === 'bhx').map(poseItem)));
+    el('div', { class: 'list' }, ...all.filter(p => p.group === 'bhx').map(poseItem)),
+    G.refPoses.length ? el('div', { class: 'lbl', text: 'Dáng học từ ảnh của bạn' }) : null,
+    G.refPoses.length ? el('div', { class: 'list' }, ...G.refPoses.map(poseItem)) : null);
   const of = ms.outfit, cur = OUTFITS.find(o => o.id === of.id) || OUTFITS[0];
   const cols = of.colors || cur.colors || [];
   const wardrobe = el('div', { class: 'grp' }, el('span', { class: 'lbl', text: 'Trang phục' }),
@@ -1731,78 +1789,188 @@ function importVRM() {
 }
 export function topName(t) { return { tshirt: 'áo thun', shirt: 'sơ mi', jacket: 'áo khoác', dress: 'đầm', aodai: 'áo dài', tank: 'áo ba lỗ' }[t] || t; }
 
-// ------------------------------------------------------------------ scenes from the player's photos
-function photoLevel(c) {
-  const n = c.files.length;
+// ------------------------------------------------------------------ "Chụp lại ảnh mẫu": the player's own photos
+// Each photo becomes a level. The AI's reading of it (where the person stood and how, camera height and distance,
+// lens, light) is kept with the photo; the person's pose joins the pose library; the scene is rebuilt on open.
+function refLevel(c, t, k) {
+  const est = t.est, n = c.files.length;
   return {
-    id: 'photo-' + c.id, scene: 'photo:' + c.id, cat: 'free', free: true, photo: c, model: 'vrm-hina', pose: 'contrapposto', title: c.name, cover: c.cover,
-    sceneInfo: { name: c.name, sub: `${c.reading.kindName} · dựng từ ${n} ảnh`, tone: c.reading.palette.slice(0, 2) },
-    objectives: [], hints: FREE_LEVELS[0].hints,
-    brief: `Bối cảnh dựng từ ${n} ảnh của bạn. AI đọc được: ${c.reading.lines.join('. ')}.`,
+    id: 'ref-' + t.id, scene: 'photo:' + t.id, cat: est.person ? 'portrait' : 'landscape', ref: est, refSet: c, refIndex: k,
+    title: `Chụp lại: ${c.name}${n > 1 ? ` · ${k + 1}/${n}` : ''}`, cover: t.cover,
+    model: est.person ? 'vrm-hina' : null, pose: est.person ? 'ref-' + t.id : 'stand',
+    sceneInfo: { name: c.name, sub: est.kindName, tone: ['#8a8578', '#2a2a2c'] },
+    brief: est.person ? 'Chụp lại tấm ảnh bạn đưa vào: tìm đúng chỗ đứng, tầm máy, tiêu cự và khẩu độ để ra bức ảnh giống ảnh gốc nhất.' : 'Chụp lại tấm phong cảnh bạn đưa vào: cùng góc nhìn, cùng đường chân trời, cùng tông màu.',
+    objectives: refObjectives(est), hints: refHints(est),
   };
 }
-function readingBox(reading, pano) {
-  return el('div', { class: 'ps-read' },
-    el('b', { text: 'AI đọc được từ bộ ảnh' }),
-    el('ul', { class: 'objectives' }, ...reading.lines.map(t => el('li', { text: t }))),
-    el('div', { class: 'ps-pal', 'aria-label': 'Bảng màu chủ đạo' }, ...reading.palette.map(c => el('i', { style: { background: c }, title: c }))),
-    pano ? el('img', { class: 'ps-pano', src: pano.toDataURL('image/jpeg', 0.8), alt: 'Ảnh toàn cảnh AI ghép từ bộ ảnh' }) : null,
-    el('p', { class: 'note', style: { margin: 0 }, text: 'Dải trên là ảnh toàn cảnh AI ghép quanh 360°: mẫu đứng trên chính mặt đất trong ảnh, ánh sáng và màu trời theo kết quả đọc ở trên.' }));
+function setRefLevels(list) {
+  G.refLevels = []; G.refPoses = [];
+  for (const c of list) (c.targets || []).forEach((t, k) => {
+    G.refLevels.push(refLevel(c, t, k));
+    if (t.est.person) G.refPoses.push(refPose(c, t, k));
+  });
 }
-function showPhotoSetModal() {
-  let files = [], blobs = [], imgs = [], reading = null;
-  const thumbs = el('div', { class: 'thumbs', style: { gridTemplateColumns: 'repeat(auto-fill,minmax(84px,1fr))' } });
-  const result = el('div');
-  const name = el('input', { type: 'text', value: `Bộ ảnh ${new Date().toLocaleDateString('vi-VN')}`, maxlength: 40, 'aria-label': 'Tên bối cảnh', style: { flex: '1', minWidth: '160px' } });
-  const create = el('button', { class: 'btn primary', disabled: true, text: 'Tạo bối cảnh và vào chụp' });
+function refPose(c, t, k) {
+  return { ...t.est.pose, id: 'ref-' + t.id, group: 'ref', name: `Dáng trong "${c.name}"${c.files.length > 1 ? ' ' + (k + 1) : ''}`, best: 'Học từ ảnh bạn đưa vào',
+    guide: ['MoveNet tìm 17 khớp cơ thể trong ảnh, AI dựng lại góc của từng khớp rồi chép sang mẫu 3D.', 'Dùng được cho mọi mẫu và mọi bối cảnh, không chỉ màn chụp lại.'] };
+}
+async function reloadRefLevels() { setRefLevels(await listCollections()); if (G.screen === 'menu') renderMenu(); }
+// read one photo: MoveNet finds the person, then the AI guesses how the picture was taken
+async function readTarget(img, onStatus) {
+  let kps = null;
+  try { await loadPoseModel(onStatus); kps = await detectPose(img); } catch (e) { console.warn('MoveNet', e); }
+  return { est: analyseTarget(img, kps), cover: drawToCanvas(img, 480, 320).toDataURL('image/jpeg', 0.8), movenet: !!kps };
+}
+async function prepareRefScene(L) {
+  const c = L.refSet, imgs = await decodeAll(c.files);
+  // every photo of the set loses its person; the others fill the world outside the reference's frame
+  const painted = imgs.map((im, i) => paintOut(im, c.targets[i].est));
+  const fillReading = readCollection(painted);
+  const fill = panorama(painted, fillReading, 2048);
+  const soft = document.createElement('canvas'); soft.width = fill.width; soft.height = fill.height;
+  const sg = soft.getContext('2d'); sg.filter = 'blur(18px)'; sg.drawImage(fill, 0, 0);
+  const e = L.ref;
+  const reading = { ...fillReading, kind: e.kind, kindName: e.kindName, sceneEV: e.sceneEV, kelvin: e.kelvin, sky: e.sky, ground: e.ground, hemiI: e.hemiI, sun: { ...e.light, I: e.sunI }, lum: e.lum };
+  registerPhotoScene(L.scene, { canvas: soft, reading, meta: L.sceneInfo, ref: { image: painted[L.refIndex], est: e } });
+  L.refUrl ||= URL.createObjectURL(c.files[L.refIndex]);
+}
+// sets saved before per-photo readings existed are read once when the game opens
+async function upgradeOldSets() {
+  const list = await listCollections();
+  for (const c of list) {
+    if (c.targets) continue;
+    const imgs = await decodeAll(c.files);
+    c.targets = [];
+    for (const img of imgs) c.targets.push({ id: Math.random().toString(36).slice(2, 10), ...await readTarget(img) });
+    delete c.reading; delete c.cover;
+    await saveCollection(c);
+  }
+  setRefLevels(list);
+  if (G.screen === 'menu') renderMenu();
+}
+
+// ------------------------------------------------------------------ deleting what the player brought in
+// a destructive button asks once more before acting
+function confirmClick(btn, action, ask = 'Bấm lần nữa để xóa') {
+  let armed = 0;
+  const label = btn.textContent;
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (Date.now() - armed < 3000) { armed = 0; btn.textContent = label; action(); return; }
+    armed = Date.now(); btn.textContent = ask; btn.classList.add('armed');
+    setTimeout(() => { if (armed && Date.now() - armed >= 3000) { armed = 0; btn.textContent = label; btn.classList.remove('armed'); } }, 3100);
+  });
+  return btn;
+}
+async function dropShotsOf(levelIds) {
+  const ids = new Set(levelIds);
+  await dbDelete('shots', (await dbAll('shots')).filter(r => ids.has(r.level)).map(r => r.id));
+}
+async function deleteTarget(L) {
+  const c = L.refSet, k = c.targets.findIndex(t => 'ref-' + t.id === L.id);
+  if (k < 0) return;
+  c.targets.splice(k, 1); c.files.splice(k, 1);
+  if (c.targets.length) await saveCollection(c); else await deleteCollection(c.id);
+  await dropShotsOf([L.id]);
+  if (G.level === L) showScreen('menu');
+  await reloadRefLevels();
+  toast('Đã xóa ảnh mẫu và các ảnh AI chụp lại từ nó.');
+}
+async function deleteSet(c) {
+  await deleteCollection(c.id);
+  await dropShotsOf(c.targets.map(t => 'ref-' + t.id));
+  await reloadRefLevels();
+  toast(`Đã xóa bộ "${c.name}".`);
+}
+async function deleteAllRefs() {
+  const list = await listCollections();
+  for (const c of list) await deleteCollection(c.id);
+  await dropShotsOf(list.flatMap(c => (c.targets || []).map(t => 'ref-' + t.id)));
+  await reloadRefLevels();
+  toast('Đã xóa toàn bộ ảnh bạn đã đưa vào.');
+}
+
+function showRefModal() {
+  let files = [], blobs = [], imgs = [], reads = [];
+  const rows = el('div', { class: 'ref-rows' });
+  const status = el('p', { class: 'muted', style: { margin: 0 } });
+  const name = el('input', { type: 'text', value: `Ảnh mẫu ${new Date().toLocaleDateString('vi-VN')}`, maxlength: 40, 'aria-label': 'Tên bộ ảnh', style: { flex: '1', minWidth: '160px' } });
+  const create = el('button', { class: 'btn primary', disabled: true, text: 'Tạo màn chụp lại' });
   const input = el('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true, onchange: (e) => { onFiles([...e.target.files]); e.target.value = ''; } });
-  const drop = el('div', { class: 'drop' }, el('b', { text: `Thả 1–${MAX_PHOTOS} ảnh chụp cùng một nơi` }), el('span', { text: 'Một bộ sưu tập: các góc khác nhau của cùng một bãi biển, quán cà phê, con phố… Kéo thả vào đây hoặc' }),
+  const drop = el('div', { class: 'drop' }, el('b', { text: `Thả 1–${MAX_PHOTOS} ảnh đẹp bạn muốn chụp lại` }),
+    el('span', { text: 'Một tấm, hoặc cả một bộ chụp cùng một nơi: mỗi ảnh thành một màn, các ảnh còn lại dựng phần cảnh xung quanh. Kéo thả vào đây hoặc' }),
     el('button', { class: 'btn small', onclick: () => input.click(), text: 'Chọn ảnh' }), input);
   drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
   drop.addEventListener('dragleave', () => drop.classList.remove('over'));
   drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('over'); onFiles([...e.dataTransfer.files]); });
+  let busy = 0;
   async function onFiles(list) {
     const pics = list.filter(f => f.type.startsWith('image/'));
     if (list.length && !pics.length) { toast('Chỉ nhận tệp ảnh (JPG, PNG, WebP…).'); return; }
-    if (files.length + pics.length > MAX_PHOTOS) toast(`Mỗi bối cảnh dùng tối đa ${MAX_PHOTOS} ảnh, các ảnh sau bị bỏ qua.`);
+    if (files.length + pics.length > MAX_PHOTOS) toast(`Mỗi bộ dùng tối đa ${MAX_PHOTOS} ảnh, các ảnh sau bị bỏ qua.`);
     files = [...files, ...pics].slice(0, MAX_PHOTOS);
-    create.disabled = true;
-    if (!files.length) { thumbs.replaceChildren(); result.replaceChildren(); return; }
-    result.replaceChildren(el('p', { class: 'muted', text: 'AI đang đọc ảnh…' }));
+    const run = ++busy;
+    create.disabled = true; rows.replaceChildren();
+    if (!files.length) { status.textContent = ''; return; }
     try {
       blobs = await Promise.all(files.map(f => f._small || (f._small = shrink(f))));
       imgs = await decodeAll(blobs);
-    } catch { result.replaceChildren(el('p', { class: 'muted', text: 'Không đọc được một trong các ảnh. Thử ảnh JPG hoặc PNG khác.' })); return; }
-    thumbs.replaceChildren(...blobs.map((b, i) => el('div', { class: 't' }, el('img', { src: URL.createObjectURL(b), alt: `Ảnh ${i + 1}` }),
-      el('button', { 'aria-label': 'Bỏ ảnh này', text: '×', onclick: () => { files.splice(i, 1); onFiles([]); } }))));
-    reading = readCollection(imgs);
-    result.replaceChildren(readingBox(reading, panorama(imgs, reading, 2048)));
+    } catch { status.textContent = 'Không đọc được một trong các ảnh. Thử ảnh JPG hoặc PNG khác.'; return; }
+    reads = [];
+    for (let i = 0; i < imgs.length; i++) {
+      status.textContent = `AI đang đọc ảnh ${i + 1}/${imgs.length}…`;
+      const r = files[i]._read || (files[i]._read = await readTarget(imgs[i], (t) => { status.textContent = `${t} (ảnh ${i + 1}/${imgs.length})`; }));
+      if (run !== busy) return;
+      reads.push(r);
+      const lines = r.est.lines;
+      rows.append(el('div', { class: 'ref-row' },
+        el('img', { src: URL.createObjectURL(blobs[i]), alt: `Ảnh ${i + 1}` }),
+        el('div', { class: 'grow' }, el('b', { text: `Ảnh ${i + 1}: ${r.est.person ? 'có người, AI đã học dáng' : r.movenet ? 'không thấy người (phong cảnh)' : 'không nạp được MoveNet, coi như phong cảnh'}` }),
+          el('ul', { class: 'objectives' }, ...lines.slice(0, lines.length - 1).map(t => el('li', { text: t })))),
+        el('button', { class: 'btn small', onclick: () => { files.splice(i, 1); onFiles([]); }, text: 'Bỏ' })));
+    }
+    status.textContent = `AI đã đọc ${imgs.length} ảnh. Mỗi ảnh thành một màn "Chụp lại"; dáng người trong ảnh được thêm vào thư viện tư thế.`;
     create.disabled = false;
   }
   create.onclick = async () => {
     create.disabled = true;
     const id = 'c' + Date.now().toString(36);
-    const rec = { id, name: name.value.trim() || 'Bộ ảnh', at: Date.now(), files: blobs, reading, cover: drawToCanvas(imgs[0], 480, 320).toDataURL('image/jpeg', 0.8) };
-    if (!await saveCollection(rec)) toast('Không lưu được bộ ảnh trên máy này (bộ nhớ trình duyệt bị chặn). Bối cảnh chỉ dùng được trong lần chơi này.', 4000);
-    const L = photoLevel(rec);
-    G.photoLevels.push(L);
-    registerPhotoScene(L.scene, { canvas: panorama(imgs, reading), reading, meta: L.sceneInfo });
-    m.close(); startLevel(L.id);
+    const rec = { id, name: name.value.trim() || 'Ảnh mẫu', at: Date.now(), files: blobs, targets: reads.map(r => ({ id: Math.random().toString(36).slice(2, 10), est: r.est, cover: r.cover })) };
+    if (!await saveCollection(rec)) toast('Không lưu được trên máy này (bộ nhớ trình duyệt bị chặn). Màn chỉ dùng được trong lần chơi này.', 4000);
+    const L0 = rec.targets.map((t, k) => refLevel(rec, t, k));
+    await reloadRefLevels();
+    if (!G.refLevels.some(l => l.id === L0[0].id)) { G.refLevels.push(...L0); setRefLevelsPoses(rec); }
+    m.close(); startLevel(L0[0].id);
   };
-  const saved = G.photoLevels.length ? el('div', { class: 'list', style: { display: 'flex', flexDirection: 'column', gap: '6px' } },
-    el('div', { class: 'lbl', text: 'Bối cảnh đã tạo' }),
-    ...G.photoLevels.map(L => el('div', { class: 'item' },
-      el('img', { src: L.cover, alt: '', style: { width: '72px', height: '48px', objectFit: 'cover', borderRadius: '3px' } }),
-      el('div', { class: 'grow' }, el('b', { text: L.title }), el('small', { text: L.photo.reading.lines[0] })),
-      el('button', { class: 'btn small', onclick: () => { m.close(); startLevel(L.id); }, text: 'Chụp' }),
-      el('button', { class: 'btn small', onclick: async (e) => { await deleteCollection(L.photo.id); G.photoLevels = G.photoLevels.filter(x => x !== L); e.target.closest('.item').remove(); renderMenu(); }, text: 'Xóa' })))) : null;
-  const m = modal('Bối cảnh từ bộ ảnh của bạn', el('div', { style: { display: 'flex', flexDirection: 'column', gap: '12px' } },
-    drop, thumbs, result,
+  const manage = el('div', { class: 'ref-manage' });
+  const drawManage = async () => {
+    const list = await listCollections();
+    manage.replaceChildren();
+    if (!list.length) return;
+    manage.append(el('div', { class: 'lbl', text: 'Ảnh bạn đã đưa vào' }));
+    for (const c of list) {
+      const delSet = confirmClick(el('button', { class: 'btn small', text: 'Xóa cả bộ' }), async () => { await deleteSet(c); drawManage(); });
+      manage.append(el('div', { class: 'item', style: { flexWrap: 'wrap' } },
+        el('div', { class: 'grow' }, el('b', { text: c.name }), el('small', { text: `${c.files.length} ảnh · ${new Date(c.at).toLocaleDateString('vi-VN')}` })),
+        el('div', { class: 'ref-thumbs' }, ...(c.targets || []).map(t => {
+          const L = G.refLevels.find(l => l.id === 'ref-' + t.id);
+          const x = confirmClick(el('button', { 'aria-label': 'Xóa ảnh này', title: 'Xóa ảnh này', text: '×' }), async () => { if (L) await deleteTarget(L); drawManage(); }, '?');
+          return el('div', { class: 't' }, el('img', { src: t.cover, alt: '' }), x);
+        })),
+        delSet));
+    }
+    manage.append(el('div', { class: 'row', style: { justifyContent: 'flex-start' } },
+      confirmClick(el('button', { class: 'btn small danger', text: 'Xóa tất cả ảnh tôi đã đưa vào' }), async () => { await deleteAllRefs(); drawManage(); }, 'Bấm lần nữa để xóa hết')));
+  };
+  drawManage();
+  const m = modal('Chụp lại ảnh mẫu của bạn', el('div', { style: { display: 'flex', flexDirection: 'column', gap: '12px' } },
+    drop, status, rows,
     el('div', { class: 'row', style: { justifyContent: 'flex-start', gap: '8px', flexWrap: 'wrap' } }, name, create),
-    el('p', { class: 'note', style: { margin: 0 }, text: 'Ảnh và kết quả AI đọc được lưu trong trình duyệt trên máy này, không gửi đi đâu. Trong bối cảnh mới, nút "Ảnh mẫu AI" sẽ tự chụp thử một bộ ảnh đẹp.' }),
-    saved));
+    el('p', { class: 'note', style: { margin: 0 }, text: 'Ảnh và kết quả AI đọc chỉ lưu trong trình duyệt trên máy này, không gửi đi đâu. Bạn xóa được từng ảnh, cả bộ, hoặc tất cả ở danh sách bên dưới hay bằng nút × trên thẻ màn.' }),
+    manage));
 }
-listCollections().then(list => { G.photoLevels = list.map(photoLevel); if (G.screen === 'menu') renderMenu(); });
+function setRefLevelsPoses(rec) { rec.targets.forEach((t, k) => { if (t.est.person) G.refPoses.push(refPose(rec, t, k)); }); }
+upgradeOldSets().catch(e => console.warn('ref sets', e));
 
 // ------------------------------------------------------------------ wiring
 $('nav-menu').onclick = () => showScreen('menu');

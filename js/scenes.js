@@ -7,6 +7,7 @@ import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUnifo
 import { clamp, lerp, smooth, makeNoise2D, fbm, mulberry32, kelvinColor, detailTexture, canvasTexture } from './util.js';
 import { forest, grassField, flowerBeds, groundTex, impostorForest } from './nature.js';
 import { EL_TOP, EL_BOT } from './photoscene.js';
+import { EYE_H } from './recreate.js';
 
 const GLSL_NOISE = /* glsl */`
 float hash2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -833,16 +834,30 @@ const photoSets = new Map();
 export function registerPhotoScene(id, data) { photoSets.set(id, data); }
 export function hasPhotoScene(id) { return photoSets.has(id); }
 const PHOTO_VERT = /* glsl */`varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
+// A reference photo (Chụp lại ảnh mẫu) is laid in exactly as its camera saw it: a pinhole projection from the
+// photographer's spot, pitched like the original; the panorama only fills what lies outside its frame.
 const PHOTO_FRAG = /* glsl */`
-uniform sampler2D tPano; uniform vec3 uC; uniform float uN, uTop, uBot, uScale, uFloor;
+uniform sampler2D tPano, tRef; uniform vec3 uC; uniform float uN, uTop, uBot, uScale, uFloor, uRefOn, uTanH, uTanV, uPitch;
 varying vec3 vW;
 void main(){
   vec3 d = normalize(vW - uC);
   float u = fract(atan(d.x, -d.z) / 6.2831853 + 0.5 / uN);
   float v = clamp((uTop - asin(clamp(d.y, -1.0, 1.0))) / (uTop - uBot), 0.001, 0.999);
-  gl_FragColor = vec4(texture2D(tPano, vec2(u, 1.0 - v)).rgb * uScale + uFloor, 1.0);
+  vec3 col = texture2D(tPano, vec2(u, 1.0 - v)).rgb;
+  if (uRefOn > 0.5) {
+    float cp = cos(uPitch), sp = sin(uPitch);
+    float z = d.y * sp - d.z * cp;
+    if (z > 0.0) {
+      vec2 uv = vec2(0.5 + d.x / z / (2.0 * uTanH), 0.5 + (d.y * cp + d.z * sp) / z / (2.0 * uTanV));
+      // full weight over the whole photo; the blend into the fill happens just outside it, on stretched edge pixels
+      vec2 e = min(uv, 1.0 - uv);
+      float w = smoothstep(-0.04, 0.0, min(e.x, e.y));
+      if (w > 0.0) col = mix(col, texture2D(tRef, clamp(uv, 0.001, 0.999)).rgb, w);
+    }
+  }
+  gl_FragColor = vec4(col * uScale + uFloor, 1.0);
 }`;
-function buildPhoto({ canvas, reading: R }) {
+function buildPhoto({ canvas, reading: R, ref }) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x000000);
   const tex = new THREE.CanvasTexture(canvas);
@@ -850,7 +865,11 @@ function buildPhoto({ canvas, reading: R }) {
   // the photos are already exposed: scale them so their average matches a grey card under this scene's lights,
   // otherwise a dark sunset backdrop would leave the lit model glowing
   const grey = 0.18 / Math.PI * (0.5 * R.sun.I + 2 * R.hemiI);
-  const uniforms = { tPano: { value: tex }, uC: { value: v3(0, 1.5, 0) }, uN: { value: Math.max(2, R.photos.length) }, uTop: { value: EL_TOP }, uBot: { value: EL_BOT }, uScale: { value: clamp(grey / Math.max(R.lum ?? 0.18, 0.01), 0.3, 12) }, uFloor: { value: grey * 0.03 } };
+  const est = ref?.est, camH = est ? EYE_H[est.k] : 1.5;
+  let refTex = null;
+  if (ref) { refTex = new THREE.CanvasTexture(ref.image); refTex.colorSpace = THREE.SRGBColorSpace; refTex.generateMipmaps = false; refTex.minFilter = THREE.LinearFilter; }
+  const uniforms = { tPano: { value: tex }, uC: { value: v3(0, camH, 0) }, uN: { value: Math.max(2, R.photos.length) }, uTop: { value: EL_TOP }, uBot: { value: EL_BOT }, uScale: { value: clamp(grey / Math.max(R.lum ?? 0.18, 0.01), 0.3, 12) }, uFloor: { value: grey * 0.03 },
+    tRef: { value: refTex }, uRefOn: { value: ref ? 1 : 0 }, uTanH: { value: est?.tanH ?? 1 }, uTanV: { value: est?.tanV ?? 1 }, uPitch: { value: est?.pitch ?? 0 } };
   // crushed blacks in a photo would read as a bottomless hole to the averaging meter: real scenes never reach zero
   const domeMat = new THREE.ShaderMaterial({ uniforms, vertexShader: PHOTO_VERT, fragmentShader: PHOTO_FRAG, side: THREE.BackSide, fog: false });
   const floorMat = new THREE.ShaderMaterial({ uniforms, vertexShader: PHOTO_VERT, fragmentShader: PHOTO_FRAG, fog: false });
@@ -859,15 +878,19 @@ function buildPhoto({ canvas, reading: R }) {
   const shade = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), new THREE.ShadowMaterial({ opacity: R.kind === 'overcast' ? 0.18 : 0.34 }));
   shade.rotation.x = -Math.PI / 2; shade.position.y = 0.004; shade.receiveShadow = true;
   scene.add(dome, floor, shade);
-  const { az, el } = R.sun, e = el * Math.PI / 180;
+  const { az, el } = est ? est.light : R.sun, e = el * Math.PI / 180;
   const sunDir = v3(Math.sin(az) * Math.cos(e), Math.sin(e), -Math.cos(az) * Math.cos(e)).normalize();
   const lights = sunLights(scene, { dir: sunDir, K: R.kelvin, I: R.sun.I, sky: lin(...R.sky), ground: lin(...R.ground), hemiI: R.hemiI, extent: 14 });
   const outdoor = R.kind !== 'indoor' && R.kind !== 'night';
+  // the photographer stood at the centre; the model stands where the person in the photo stood
+  const spot = est?.person ? v3(est.spot[0], 0, est.spot[1]) : v3(0, 0, -4);
+  const start = est ? v3(spot.x * 0.5 + 2.2, 0, Math.max(1.6, spot.z * 0.2 + 2.2)) : v3(0, 0, 0.6);
+  const spawn = { pos: start, yaw: Math.atan2(-(spot.x - start.x), -(spot.z - start.z)), pitch: -0.04 };
   return {
     scene, sky: dome, sceneEV: R.sceneEV, kelvin: R.kelvin, sunDir: outdoor ? sunDir : null, sunLight: lights.sun, envGround: R.ground, judgeAs: R.kind === 'night' ? 'night' : null,
     groundAt: () => 0, bounds: { minX: -11, maxX: 11, minZ: -11, maxZ: 11 }, walkable: (x, z) => x * x + z * z < 121,
-    spawn: { pos: v3(0, 0, 0.6), yaw: 0, pitch: -0.06 }, modelSpot: { pos: v3(0, 0, -4), yaw: 0 },
-    raycast: [floor, dome], horizon: { y: 1.5, far: true }, poi: [], motion: false,
+    spawn, modelSpot: { pos: spot, yaw: 0 },
+    raycast: [floor, dome], horizon: { y: camH, far: true }, poi: [], motion: false,
   };
 }
 

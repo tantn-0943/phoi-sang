@@ -217,6 +217,24 @@ input[type=range]{accent-color:var(--amber);width:100%;min-width:0}
 .ai-prog span{position:relative;display:block;padding:6px 10px;font-size:12.5px}
 .lvl .thumb.new{background:var(--panel2);border-bottom:1.5px dashed var(--dim)}
 .lvl .thumb.new .num{color:var(--amber);right:auto;left:50%;bottom:50%;transform:translate(-50%,50%);font-size:44px}
+.lvl-wrap{position:relative;display:flex}
+.lvl-wrap>.lvl{flex:1}
+.lvl-del{position:absolute;right:6px;top:6px;min-width:26px;height:26px;border-radius:13px;border:0;background:rgba(0,0,0,.7);color:#fff;font-size:15px;line-height:1;padding:0 8px;z-index:2}
+.lvl-del.armed,.btn.danger.armed,.ref-thumbs .t button.armed{background:var(--bad);color:#fff}
+.btn.danger{border-color:var(--bad);color:var(--bad)}
+.ref-rows{display:flex;flex-direction:column;gap:8px}
+.ref-row{display:flex;gap:12px;align-items:flex-start;border:1px solid var(--line);border-radius:var(--r);padding:10px;background:var(--panel2)}
+.ref-row img{width:150px;max-height:120px;object-fit:cover;border-radius:4px;flex:none}
+.ref-row .grow{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+.ref-manage{display:flex;flex-direction:column;gap:8px}
+.ref-thumbs{display:flex;gap:6px;flex-wrap:wrap}
+.ref-thumbs .t{position:relative;width:72px;height:48px;border-radius:3px;overflow:hidden}
+.ref-thumbs .t img{width:100%;height:100%;object-fit:cover;display:block}
+.ref-thumbs .t button{position:absolute;right:2px;top:2px;min-width:18px;height:18px;border-radius:9px;border:0;background:rgba(0,0,0,.7);color:#fff;font-size:11px;padding:0 4px;line-height:1}
+.ref-img{width:100%;max-height:340px;object-fit:contain;border-radius:4px;background:#000}
+.ref-cmp{margin-top:10px}
+.ref-cmp img{width:100%;border-radius:4px;display:block;background:#000;max-height:260px;object-fit:contain}
+@media (max-width:640px){.ref-row{flex-direction:column}.ref-row img{width:100%;max-height:200px}}
 .ps-read{border:1px solid var(--line);border-radius:var(--r);padding:12px;background:var(--panel2);display:flex;flex-direction:column;gap:8px}
 .ps-pal{display:flex;gap:4px}
 .ps-pal i{width:34px;height:22px;border-radius:3px;border:1px solid var(--line)}
@@ -345,6 +363,10 @@ kbd{font-family:var(--f-mono);font-size:11.5px;border:1px solid var(--line);bord
       <section>
         <div class="sec-head"><h2>Chụp tự do</h2><span class="muted">Không nhiệm vụ. Ảnh vẫn được chấm theo bố cục, nét, sáng và gu thẩm mỹ AI đã học.</span></div>
         <div class="levels" id="lv-free"></div>
+      </section>
+      <section>
+        <div class="sec-head"><h2>Chụp lại ảnh mẫu của bạn</h2><span class="muted">Đưa vào ảnh đẹp bạn thích: AI đoán cách chụp, dựng lại bối cảnh, học dáng mẫu để bạn chụp ra tấm giống hệt.</span></div>
+        <div class="levels" id="lv-ref"></div>
       </section>
       <section>
         <div class="sec-head"><h2>Phòng AI</h2><span class="muted">Dạy AI gu ảnh của bạn, tạo mẫu 3D từ ảnh, rút tư thế từ clip.</span></div>
