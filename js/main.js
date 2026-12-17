@@ -4,7 +4,7 @@ import { DEVICES, STYLES, WB_PRESETS, EV_COMP, AP_STOPS, MODE_NAMES, defaultSett
 import { PhotoPipeline } from './render.js';
 import { buildScene, SCENES, STUDIO_LIGHTS, applyEnvironment, applySky, registerPhotoScene, hasPhotoScene } from './scenes.js';
 import { MAX_PHOTOS, readCollection, panorama, shrink, decodeAll, listCollections, saveCollection, deleteCollection } from './photoscene.js';
-import { analyseTarget, paintOut, refObjectives, refHints, recipeSettings, toFrame, cropLike, likeness, poseLike } from './recreate.js';
+import { analyseTarget, paintOut, refObjectives, refHints, recipeSettings, toFrame, cropLike, likeness, poseLike, readOutfit, EYE_H } from './recreate.js';
 import { Character, PRESET_MODELS } from './character.js';
 import { PRESET_POSES, POSE_SHORT_GUIDE } from './poses.js';
 import { LEVELS, FREE_LEVELS, HINT_COST, STAR_AT, SPOT_HINT } from './levels.js';
@@ -13,7 +13,7 @@ import { BATCH, posePool, settingsFor, choose, pick, walkAngle, pickBest, drawSe
 import { create800D, AF_POINTS } from './body800d.js';
 import { REAL_MODELS, createRealCharacter, preloadReal, PROXY_LAYER } from './realmodel.js';
 import { coachTips } from './tips.js';
-import { OUTFITS, HATS, dressModel, setProps, setHat } from './outfits.js';
+import { OUTFITS, HATS, dressModel, setProps, setHat, faceDecal, clearFace } from './outfits.js';
 import { ANIME_MODELS, createVRMCharacter, preloadVRM, parseVRM, vrmMetaText, saveImportedVRM, listImportedVRM } from './vrmmodel.js';
 import { imageStats, judge } from './scoring.js';
 import { extractFeatures, Learner, thumbOf, loadPoseModel, poseModelLoaded, detectPose, KP, SKELETON } from './ai.js';
@@ -129,6 +129,7 @@ function swapModel(m) {
   dressModel(m, G.modelState.outfit);
   applyPose(G.modelState.poseId, true);
   if (G.scene) modelTick(G.time, 0);
+  if (G.level?.ref?.person) setTimeout(() => refFace(), 350);
 }
 // Outfit, hat and the pose's hand props. A pose may suggest a hat (nón lá, hoa cài tóc) when none is chosen.
 function wearHat(p) {
@@ -151,7 +152,7 @@ function applyPose(id, instant = false) {
   G.model.setPose(p, instant);
   setProps(G.model, p.props); wearHat(p);
   G.modelState.yawOffset = (p.yawOffset || 0) * Math.PI / 180;
-  G.model.lookAtCam = p.lookCamera !== false;
+  G.model.lookAtCam = p.lookCamera !== false && !G.level?.ref;
   G.model.gaze = p.gaze || 'camera';
   G.modelState.seated = !!p.seat;
   G.model.seatH = p.seat && G.scene?.seat ? G.scene.seat.h : null;
@@ -255,9 +256,12 @@ function startLevel(id) {
   G.modelState.poseId = L.pose || 'stand';
   G.modelState.walking = !!L.walking;
   G.modelState.visible = !!L.model;
-  G.modelState.faceCam = true;
+  G.modelState.faceCam = !L.ref;
   G.modelState.spot.copy(G.scene.modelSpot.pos);
-  G.modelState.yaw = G.scene.modelSpot.yaw;
+  // a recreated photo keeps the person turned toward where the photographer stood, whatever the player does
+  G.modelState.yaw = L.ref ? Math.atan2(-G.modelState.spot.x, -G.modelState.spot.z) : G.scene.modelSpot.yaw;
+  G.modelState.outfit = L.ref?.outfit && L.useOutfit !== false ? { ...L.ref.outfit } : (getSave().outfit || { id: 'goc', colors: null, hat: 'none' });
+  if (G.model?.faceDecal) clearFace(G.model);
   setModel(mp);
   G.model.root.visible = G.modelState.visible;
   G.model.walking = G.modelState.walking;
@@ -1673,7 +1677,10 @@ function showObjectives() {
   const c = el('div', { style: { display: 'flex', flexDirection: 'column', gap: '12px' } },
     L.ref && L.refUrl ? el('img', { class: 'ref-img', src: L.refUrl, alt: 'Ảnh gốc cần chụp lại' }) : null,
     el('p', { style: { margin: 0 }, text: L.brief }),
-    L.ref ? el('details', {}, el('summary', { text: 'AI đoán ảnh gốc được chụp thế nào (xem là lộ đáp án)' }), el('ul', { class: 'objectives' }, ...L.ref.lines.map(t => el('li', { text: t })))) : null,
+    L.ref ? el('details', {}, el('summary', { text: 'AI đoán ảnh gốc được chụp thế nào (xem là lộ đáp án)' }), el('ul', { class: 'objectives' }, ...L.ref.lines.map(t => el('li', { text: t })), L.ref.outfit ? el('li', { text: `Trang phục: ${L.ref.outfit.text}` }) : null)) : null,
+    L.ref?.person ? el('div', { class: 'row', style: { justifyContent: 'flex-start', gap: '8px', flexWrap: 'wrap' } },
+      tog('Mặt giống ảnh (mẫu tả thực)', L.useFace !== false, (ev) => { L.useFace = L.useFace === false; ev.currentTarget.setAttribute('aria-pressed', String(L.useFace)); refFace(); }),
+      L.ref.outfit ? tog('Mặc giống ảnh', L.useOutfit !== false, (ev) => { L.useOutfit = L.useOutfit === false; ev.currentTarget.setAttribute('aria-pressed', String(L.useOutfit)); G.modelState.outfit = L.useOutfit ? { ...L.ref.outfit } : (getSave().outfit || { id: 'goc', colors: null, hat: 'none' }); dressModel(G.model, G.modelState.outfit); }) : null) : null,
     L.objectives.length ? el('ul', { class: 'objectives' }, ...L.objectives.map(o => el('li', { text: o.text }))) : el('p', { class: 'muted', text: 'Không có nhiệm vụ cụ thể.' }),
     el('p', { class: 'note', text: L.objectives.length ? 'Thang điểm: Nhiệm vụ 32 · Bố cục 17 · Hậu cảnh 14 · Phơi sáng 14 · Độ nét 14 · Ánh sáng & màu 9. Có bộ học AI thì Gu AI chiếm 15%.' : 'Thang điểm: Bố cục 26 · Phơi sáng 21 · Độ nét 21 · Hậu cảnh 18 · Ánh sáng & màu 14. Có bộ học AI thì Gu AI chiếm 15%.' }),
     el('div', { class: 'row', style: { justifyContent: 'flex-start', gap: '8px' } },
@@ -1820,7 +1827,9 @@ async function reloadRefLevels() { setRefLevels(await listCollections()); if (G.
 async function readTarget(img, onStatus) {
   let kps = null;
   try { await loadPoseModel(onStatus); kps = await detectPose(img); } catch (e) { console.warn('MoveNet', e); }
-  return { est: analyseTarget(img, kps), cover: drawToCanvas(img, 480, 320).toDataURL('image/jpeg', 0.8), movenet: !!kps };
+  const est = analyseTarget(img, kps);
+  if (est.person) est.outfit = readOutfit(img, est.kps, est.headFrac);
+  return { est, cover: drawToCanvas(img, 480, 320).toDataURL('image/jpeg', 0.8), movenet: !!kps };
 }
 async function prepareRefScene(L) {
   const c = L.refSet, imgs = await decodeAll(c.files);
@@ -1834,6 +1843,18 @@ async function prepareRefScene(L) {
   const reading = { ...fillReading, kind: e.kind, kindName: e.kindName, sceneEV: e.sceneEV, kelvin: e.kelvin, sky: e.sky, ground: e.ground, hemiI: e.hemiI, sun: { ...e.light, I: e.sunI }, lum: e.lum };
   registerPhotoScene(L.scene, { canvas: soft, reading, meta: L.sceneInfo, ref: { image: painted[L.refIndex], est: e } });
   L.refUrl ||= URL.createObjectURL(c.files[L.refIndex]);
+  if (e.person) {
+    const fc = drawToCanvas(imgs[L.refIndex], 1600, 1600);
+    L.refFaceTex = new THREE.CanvasTexture(fc); L.refFaceTex.colorSpace = THREE.SRGBColorSpace;
+    // where the photo differs from its painted-out version is the person: only that part goes onto the model
+    const mw = 400, a = drawToCanvas(imgs[L.refIndex], mw, mw), b = drawToCanvas(painted[L.refIndex], a.width, a.height);
+    const da = a.getContext('2d').getImageData(0, 0, a.width, a.height).data, db = b.getContext('2d').getImageData(0, 0, a.width, a.height).data;
+    const pm = new Float32Array(a.width * a.height);
+    for (let i = 0; i < pm.length; i++) { const d = Math.max(Math.abs(da[i * 4] - db[i * 4]), Math.abs(da[i * 4 + 1] - db[i * 4 + 1]), Math.abs(da[i * 4 + 2] - db[i * 4 + 2])); pm[i] = clamp((d - 14) / 26, 0, 1); }
+    L.refPerson = { w: a.width, h: a.height, d: pm };
+    // readings saved before clothes were read get them now
+    if (!e.outfit || !('hair' in e.outfit)) { e.outfit = readOutfit(imgs[L.refIndex], e.kps, e.headFrac); saveCollection(c); }
+  }
 }
 // sets saved before per-photo readings existed are read once when the game opens
 async function upgradeOldSets() {
@@ -1848,6 +1869,80 @@ async function upgradeOldSets() {
   }
   setRefLevels(list);
   if (G.screen === 'menu') renderMenu();
+}
+
+// ------------------------------------------------------------------ the face from the reference photo
+// The posed model is seen from the original camera; a similarity transform puts its eyes and nose on the
+// person's, and the head of the skin is textured with the photo through that mapping (outfits.js faceDecal).
+// Realistic models only: an anime face with a photographed one would look wrong.
+function similarity2D(src, dst) {
+  const n = src.length, ms = { x: 0, y: 0 }, md = { x: 0, y: 0 };
+  for (let i = 0; i < n; i++) { ms.x += src[i].x / n; ms.y += src[i].y / n; md.x += dst[i].x / n; md.y += dst[i].y / n; }
+  let a = 0, b = 0, ss = 0;
+  for (let i = 0; i < n; i++) { const sx = src[i].x - ms.x, sy = src[i].y - ms.y, dx = dst[i].x - md.x, dy = dst[i].y - md.y; a += sx * dx + sy * dy; b += sx * dy - sy * dx; ss += sx * sx + sy * sy; }
+  const c = a / (ss || 1), s = b / (ss || 1);
+  return (p) => ({ x: c * (p.x - ms.x) - s * (p.y - ms.y) + md.x, y: s * (p.x - ms.x) + c * (p.y - ms.y) + md.y });
+}
+function refFace() {
+  const L = G.level, M = G.model, e = L?.ref;
+  if (!e?.person || !M || !L.refFaceTex) return;
+  clearFace(M);
+  if (L.useFace === false || !M.params?.real || !M.wardrobe) return;
+  modelTick(G.time, 0); modelTick(G.time, 0);
+  const R = M.wardrobe(), skin = R.skin, n = skin.geometry.attributes.position.count;
+  const C = new THREE.Vector3(0, EYE_H[e.k], 0), cp = Math.cos(e.pitch), sp = Math.sin(e.pitch), a = e.aspect;
+  // into the reference frame, x scaled by the aspect so the fit is in true proportions
+  const proj = (X) => { const dx = X.x - C.x, dy = X.y - C.y, dz = X.z - C.z, z = dy * sp - dz * cp; if (z <= 0.01) return null; return { x: (0.5 + dx / z / (2 * e.tanH)) * a, y: 0.5 - (dy * cp + dz * sp) / z / (2 * e.tanV) }; };
+  const kp = M.keypoints(), pairs = [];
+  for (const [mk, ri] of [['eyeL', 1], ['eyeR', 2], ['nose', 0]]) { const p = proj(kp[mk]), q = e.kps[ri]; if (p && q?.score > 0.3) pairs.push([p, { x: q.x * a, y: q.y }]); }
+  if (pairs.length < 2) return;
+  const T = similarity2D(pairs.map(p => p[0]), pairs.map(p => p[1]));
+  const faceC = T(proj(kp.eyeL.clone().add(kp.eyeR).multiplyScalar(0.5)) || { x: 0, y: 0 }), rad = e.headFrac * 0.95;
+  // posed positions and normals of the head (and the top of the neck) as the camera sees them
+  const part = (i) => R.label(skin, i)?.part;
+  const idx = skin.geometry.index ? skin.geometry.index.array : null;
+  const head = new Uint8Array(n); for (let i = 0; i < n; i++) { const p = part(i); head[i] = p === 'head' ? 1 : p === 'neck' ? 2 : 0; }
+  const W = new Float32Array(n * 3), Nn = new Float32Array(n * 3), v = new THREE.Vector3();
+  for (let i = 0; i < n; i++) if (head[i]) { skin.getVertexPosition(i, v).applyMatrix4(skin.matrixWorld); W.set([v.x, v.y, v.z], i * 3); }
+  if (idx) for (let t = 0; t < idx.length; t += 3) {
+    const i = idx[t], j = idx[t + 1], k = idx[t + 2]; if (!head[i] || !head[j] || !head[k]) continue;
+    const ax = W[j * 3] - W[i * 3], ay = W[j * 3 + 1] - W[i * 3 + 1], az = W[j * 3 + 2] - W[i * 3 + 2], bx = W[k * 3] - W[i * 3], by = W[k * 3 + 1] - W[i * 3 + 1], bz = W[k * 3 + 2] - W[i * 3 + 2];
+    const nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
+    for (const q of [i, j, k]) { Nn[q * 3] += nx; Nn[q * 3 + 1] += ny; Nn[q * 3 + 2] += nz; }
+  }
+  const uv = new Float32Array(n * 2).fill(NaN), alpha = new Float32Array(n);
+  const sm = (a0, a1, x) => { const t = clamp((x - a0) / (a1 - a0), 0, 1); return t * t * (3 - 2 * t); };
+  for (let i = 0; i < n; i++) {
+    if (!head[i]) continue;
+    v.set(W[i * 3], W[i * 3 + 1], W[i * 3 + 2]);
+    const p = proj(v); if (!p) continue;
+    const q = T(p), u = q.x / a, w = q.y;
+    if (u < 0 || u > 1 || w < 0 || w > 1) continue;
+    uv[i * 2] = u; uv[i * 2 + 1] = 1 - w;
+    const nl = Math.hypot(Nn[i * 3], Nn[i * 3 + 1], Nn[i * 3 + 2]) || 1;
+    const toC = C.clone().sub(v).normalize();
+    const facing = (Nn[i * 3] * toC.x + Nn[i * 3 + 1] * toC.y + Nn[i * 3 + 2] * toC.z) / nl;
+    const r = Math.hypot(q.x - faceC.x, (q.y - faceC.y) * (q.y < faceC.y ? 0.8 : 1.15)) / rad;
+    alpha[i] = sm(0.15, 0.45, facing) * (1 - sm(0.8, 1.1, r)) * (head[i] === 2 ? 0.7 : 1);
+  }
+  // only the person's pixels, softened over a few texels
+  const pm = L.refPerson, at = (u, w) => { if (!pm) return 1; let s = 0, c = 0; const x0 = Math.round(u * (pm.w - 1)), y0 = Math.round(w * (pm.h - 1)); for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const x = x0 + dx, y = y0 + dy; if (x < 0 || y < 0 || x >= pm.w || y >= pm.h) continue; s += pm.d[y * pm.w + x]; c++; } return c ? s / c : 0; };
+  for (let i = 0; i < n; i++) if (alpha[i] > 0) alpha[i] *= sm(0.25, 0.75, at(uv[i * 2], 1 - uv[i * 2 + 1]));
+  faceDecal(M, { uv, alpha, texture: L.refFaceTex, scale: G.scene.photoScale || 1 });
+  // the model's own hair (dark in its texture) takes the person's hair colour underneath
+  const hairHex = e.outfit?.hair, map = skin.material?.map?.image;
+  if (hairHex && map) {
+    const tc = drawToCanvas(map, 512, 512), td = tc.getContext('2d').getImageData(0, 0, tc.width, tc.height).data, UV = skin.geometry.attributes.uv;
+    const flip = skin.material.map.flipY;
+    const ha = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      if (head[i] !== 1 || !UV) continue;
+      const x = Math.min(tc.width - 1, Math.max(0, Math.round(UV.getX(i) * (tc.width - 1)))), y = Math.min(tc.height - 1, Math.max(0, Math.round((flip ? 1 - UV.getY(i) : UV.getY(i)) * (tc.height - 1))));
+      const k = (y * tc.width + x) * 4, l = (0.2126 * td[k] + 0.7152 * td[k + 1] + 0.0722 * td[k + 2]) / 255;
+      ha[i] = l < 0.28 ? 1 : 0;
+    }
+    faceDecal(M, { uv: null, alpha: ha, color: new THREE.Color(hairHex), lift: 0.001, key: 'hairDecal' });
+  }
 }
 
 // ------------------------------------------------------------------ deleting what the player brought in
@@ -1927,7 +2022,7 @@ function showRefModal() {
       rows.append(el('div', { class: 'ref-row' },
         el('img', { src: URL.createObjectURL(blobs[i]), alt: `Ảnh ${i + 1}` }),
         el('div', { class: 'grow' }, el('b', { text: `Ảnh ${i + 1}: ${r.est.person ? 'có người, AI đã học dáng' : r.movenet ? 'không thấy người (phong cảnh)' : 'không nạp được MoveNet, coi như phong cảnh'}` }),
-          el('ul', { class: 'objectives' }, ...lines.slice(0, lines.length - 1).map(t => el('li', { text: t })))),
+          el('ul', { class: 'objectives' }, ...lines.slice(0, lines.length - 1).map(t => el('li', { text: t })), r.est.outfit ? el('li', { text: `Trang phục: ${r.est.outfit.text}, màu ${r.est.outfit.colors.join(' / ')}` }) : null)),
         el('button', { class: 'btn small', onclick: () => { files.splice(i, 1); onFiles([]); }, text: 'Bỏ' })));
     }
     status.textContent = `AI đã đọc ${imgs.length} ảnh. Mỗi ảnh thành một màn "Chụp lại"; dáng người trong ảnh được thêm vào thư viện tư thế.`;
@@ -1967,7 +2062,7 @@ function showRefModal() {
   const m = modal('Chụp lại ảnh mẫu của bạn', el('div', { style: { display: 'flex', flexDirection: 'column', gap: '12px' } },
     drop, status, rows,
     el('div', { class: 'row', style: { justifyContent: 'flex-start', gap: '8px', flexWrap: 'wrap' } }, name, create),
-    el('p', { class: 'note', style: { margin: 0 }, text: 'Ảnh và kết quả AI đọc chỉ lưu trong trình duyệt trên máy này, không gửi đi đâu. Bạn xóa được từng ảnh, cả bộ, hoặc tất cả ở danh sách bên dưới hay bằng nút × trên thẻ màn.' }),
+    el('p', { class: 'note', style: { margin: 0 }, text: 'Gương mặt và trang phục của người trong ảnh sẽ được dựng lên mẫu 3D tả thực, nên chỉ dùng ảnh của chính bạn hoặc của người đã đồng ý. Ảnh và kết quả AI đọc chỉ lưu trong trình duyệt trên máy này, không gửi đi đâu. Bạn xóa được từng ảnh, cả bộ, hoặc tất cả ở danh sách bên dưới hay bằng nút × trên thẻ màn.' }),
     manage));
 }
 function setRefLevelsPoses(rec) { rec.targets.forEach((t, k) => { if (t.est.person) G.refPoses.push(refPose(rec, t, k)); }); }

@@ -887,7 +887,7 @@ function buildPhoto({ canvas, reading: R, ref }) {
   const start = est ? v3(spot.x * 0.5 + 2.2, 0, Math.max(1.6, spot.z * 0.2 + 2.2)) : v3(0, 0, 0.6);
   const spawn = { pos: start, yaw: Math.atan2(-(spot.x - start.x), -(spot.z - start.z)), pitch: -0.04 };
   return {
-    scene, sky: dome, sceneEV: R.sceneEV, kelvin: R.kelvin, sunDir: outdoor ? sunDir : null, sunLight: lights.sun, envGround: R.ground, judgeAs: R.kind === 'night' ? 'night' : null,
+    scene, sky: dome, sceneEV: R.sceneEV, kelvin: R.kelvin, sunDir: outdoor ? sunDir : null, sunLight: lights.sun, envGround: R.ground, judgeAs: R.kind === 'night' ? 'night' : null, photoScale: uniforms.uScale.value,
     groundAt: () => 0, bounds: { minX: -11, maxX: 11, minZ: -11, maxZ: 11 }, walkable: (x, z) => x * x + z * z < 121,
     spawn, modelSpot: { pos: spot, yaw: 0 },
     raycast: [floor, dome], horizon: { y: camH, far: true }, poi: [], motion: false,

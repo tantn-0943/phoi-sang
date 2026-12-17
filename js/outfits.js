@@ -251,7 +251,8 @@ function clearGarments(model) {
 }
 function dressSkinned(model, R, id, spec) {
   if (id === 'goc') return;
-  const def = OUTFITS.find(o => o.id === id); if (!def) return;
+  // 'custom': pieces chosen from what the person in a reference photo wears (recreate.js readOutfit)
+  const def = id === 'custom' ? { colors: spec.colors } : OUTFITS.find(o => o.id === id); if (!def) return;
   const [c1, c2] = spec?.colors || def.colors;
   const L = landmarks(R), sc = L.sc, add = (m) => { if (m) model.garments.push(m); };
   const over = R.hide.length ? 0 : 0.006; // no clothes to hide: cover the ones that are there
@@ -312,9 +313,65 @@ function dressSkinned(model, R, id, spec) {
       add(top({ neck: 'round', sleeve: 0.22, hem: L.waistY - 0.03 * sc, thick: 0.006 }, M('plain', '#f7f6f2')));
       add(top({ neck: 'collarOpen', sleeve: 0.97, hem: L.waistY - 0.06 * sc, thick: 0.02 }, M('denim', c1)));
       add(skirt({ top: L.waistY + 0.005 * sc, hem: mini, flare: 0.2 }, M('plain', c2))); break;
+    case 'custom': {
+      const o = spec.custom; hideTop(); hideBottom();
+      const hemY = { mini, knee: knee - 0.04 * sc, midi: knee - 0.2 * sc, ankle: L.ankleY + 0.05 * sc }[o.len] ?? knee;
+      const skirtish = o.dress || o.bottom === 'skirt';
+      if (skirtish) add(safety());
+      // a model whose own clothes are part of its body mesh cannot lose them: a low neckline would show them
+      const neck = !R.hide.length && (o.neck === 'tube' || o.neck === 'off') ? 'round' : o.neck;
+      add(top({ neck, sleeve: o.sleeve, hem: skirtish || o.bottom !== 'shorts' ? L.waistY - 0.035 * sc : L.waistY - 0.02 * sc, thick: 0.007 }, M('plain', c1)));
+      if (skirtish) add(skirt({ top: L.waistY + 0.005 * sc, hem: hemY, flare: o.len === 'ankle' ? 0.45 : o.len === 'mini' ? 0.2 : 0.3, hang: o.len !== 'mini' }, M('plain', o.dress ? c1 : c2)));
+      else add(pants({ hem: o.bottom === 'shorts' ? L.crotchY - 0.12 * sc : L.ankleY + 0.02 * sc, thick: 0.008, wide: o.bottom === 'shorts' ? 0.01 : 0.02 }, M(o.denim ? 'denim' : 'plain', c2)));
+      break;
+    }
     case 'vayhoa': hideTop(); hideBottom(); add(safety());
       add(top({ neck: 'round', sleeve: 1, hem: L.waistY - 0.04 * sc, thick: 0.007 }, M('floral', c1, c2)));
       add(skirt({ top: L.waistY + 0.005 * sc, hem: L.ankleY + 0.06 * sc, flare: 0.6, hang: true }, M('floral', c1, c2))); break;
+  }
+}
+// ------------------------------------------------------------------ a face from a photo
+// The head of the skin mesh, re-skinned as a thin unlit layer textured with the reference photo: uv and alpha
+// per skin vertex come from projecting the posed model into the original camera (main.js). It lies 1.5 mm out
+// along the rest normal and is drawn over the skin, fading at its edges.
+export function faceDecal(model, { uv, alpha, texture, scale = 1, color = null, lift = 0.0015, key = 'faceDecal' }) {
+  clearFace(model, key);
+  const R = model.wardrobe?.(); if (!R) return null;
+  const src = R.skin, g = src.geometry, { P, n } = restSkin(R);
+  const idx = g.index ? g.index.array : Array.from({ length: n }, (_, i) => i);
+  const N = restNormals(R, idx), map = new Int32Array(n).fill(-1);
+  let m = 0; const tris = [];
+  for (let t = 0; t < idx.length; t += 3) {
+    const a = idx[t], b = idx[t + 1], c = idx[t + 2];
+    if (!(alpha[a] > 0 || alpha[b] > 0 || alpha[c] > 0) || (uv && (!isFinite(uv[a * 2]) || !isFinite(uv[b * 2]) || !isFinite(uv[c * 2])))) continue;
+    for (const v of [a, b, c]) if (map[v] < 0) map[v] = m++;
+    tris.push(map[a], map[b], map[c]);
+  }
+  if (!tris.length) return null;
+  const pos = new Float32Array(m * 3), uvs = new Float32Array(m * 2), col = new Float32Array(m * 4), si = new Uint16Array(m * 4), sw = new Float32Array(m * 4);
+  const SI = g.attributes.skinIndex, SW = g.attributes.skinWeight, ki = [0, 0, 0, 0], kw = [0, 0, 0, 0], v = new THREE.Vector3();
+  for (let i = 0; i < n; i++) {
+    const j = map[i]; if (j < 0) continue;
+    for (let k = 0; k < 4; k++) { ki[k] = si[j * 4 + k] = SI.getComponent(i, k); kw[k] = sw[j * 4 + k] = SW.getComponent(i, k); }
+    v.copy(toBind(R, new THREE.Vector3(P[i * 3] + N[i * 3] * lift, P[i * 3 + 1] + N[i * 3 + 1] * lift, P[i * 3 + 2] + N[i * 3 + 2] * lift), ki, kw));
+    pos.set([v.x, v.y, v.z], j * 3); if (uv) uvs.set([uv[i * 2], uv[i * 2 + 1]], j * 2); col.set([1, 1, 1, Math.max(0, alpha[i])], j * 4);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2)); geo.setAttribute('color', new THREE.BufferAttribute(col, 4));
+  geo.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4)); geo.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4));
+  geo.setIndex(tris); geo.computeVertexNormals();
+  // the photo layer is unlit (its light is in the picture); a plain colour layer (hair) takes the scene's light
+  const mat = color ? new THREE.MeshStandardMaterial({ color, roughness: 0.55, vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
+    : new THREE.MeshBasicMaterial({ map: texture, color: new THREE.Color(scale, scale, scale), vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, fog: false });
+  const mesh = skinned(R, geo, () => mat);
+  mesh.castShadow = false; mesh.userData.faceDecal = true; mesh.renderOrder = color ? 1 : 2;
+  return (model[key] = mesh);
+}
+export function clearFace(model, key) {
+  for (const k of key ? [key] : ['faceDecal', 'hairDecal']) {
+    const m = model?.[k]; if (!m) continue;
+    m.parent?.remove(m); m.geometry.dispose(); m.material.dispose();
+    model[k] = null;
   }
 }
 // school tie: a strip down the shirt front, skinned to the chest
@@ -338,8 +395,9 @@ function tie(R, mat) {
 function dressProcedural(model, id, spec) {
   const base = model._baseParams ||= JSON.parse(JSON.stringify(model.params));
   if (id === 'goc') { if (JSON.stringify(model.params) !== JSON.stringify(base)) model.setParams(base); return; }
-  const def = OUTFITS.find(o => o.id === id); const [c1, c2] = spec?.colors || def.colors;
-  const T = { aodai: ['aodai', 'pants'], vayphong: ['dress', 'skirt'], vayhaiday: ['dress', 'skirt'], lenxeply: ['shirt', 'skirt'], cropjeans: ['tank', 'pants'], dongphuc: ['shirt', 'skirt'], jeanvay: ['jacket', 'skirt'], vayhoa: ['dress', 'skirt'] }[id];
+  const def = id === 'custom' ? { colors: spec.colors } : OUTFITS.find(o => o.id === id); const [c1, c2] = spec?.colors || def.colors;
+  const cu = spec?.custom;
+  const T = { custom: cu && [cu.dress ? 'dress' : cu.sleeve === 0 ? 'tank' : 'tshirt', cu.dress || cu.bottom === 'skirt' ? 'skirt' : 'pants'], aodai: ['aodai', 'pants'], vayphong: ['dress', 'skirt'], vayhaiday: ['dress', 'skirt'], lenxeply: ['shirt', 'skirt'], cropjeans: ['tank', 'pants'], dongphuc: ['shirt', 'skirt'], jeanvay: ['jacket', 'skirt'], vayhoa: ['dress', 'skirt'] }[id];
   const p = JSON.parse(JSON.stringify(base));
   p.top = { type: T[0], color: c1 }; p.bottom = { type: T[1], color: T[0] === 'dress' ? c1 : c2 };
   model.setParams(p);
