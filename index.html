@@ -245,6 +245,18 @@ input[type=range]{accent-color:var(--amber);width:100%;min-width:0}
 .audit-field small{grid-column:2;font-size:11.5px}
 .audit-field small.fixed{color:var(--amber)}
 .audit-field textarea{grid-column:1/-1;width:100%}
+.audit-head{display:flex;flex-direction:column;gap:2px;margin-bottom:8px}
+.audit-cat{font-size:12px;color:var(--amber);margin-top:6px}
+.audit-parts{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.audit-parts button{border:1px solid var(--line);border-radius:4px;padding:6px 12px;background:transparent;font-size:13.5px}
+.audit-parts button[aria-selected="true"]{border-color:var(--amber);color:var(--amber);font-weight:600}
+.shot-box{display:flex;flex-direction:column;gap:6px;margin-top:6px}
+.shot-wrap{overflow-x:auto}
+.shot-table{border-collapse:collapse;font-size:12.5px;width:100%}
+.shot-table th,.shot-table td{border-bottom:1px solid var(--line);padding:5px 6px;text-align:left;vertical-align:top}
+.shot-table thead th{color:var(--muted);font-weight:500}
+.shot-table td input,.shot-table td select{width:100%;min-width:90px;font-size:12px}
+.shot-table td small{display:block;margin-top:2px}
 @media (max-width:900px){.audit,.audit-grid{grid-template-columns:minmax(0,1fr)}.audit-field{grid-template-columns:minmax(0,1fr)}.audit-field small{grid-column:1}}
 .ps-read{border:1px solid var(--line);border-radius:var(--r);padding:12px;background:var(--panel2);display:flex;flex-direction:column;gap:8px}
 .ps-pal{display:flex;gap:4px}

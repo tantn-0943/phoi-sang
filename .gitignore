@@ -1,3 +1,13 @@
 .DS_Store
 node_modules/
 *.log
+# ảnh của bộ học (hoc/<mục>/): ảnh của bạn, không đưa lên repo; phân tích nằm trong audits/truth.json
+hoc/**/*.jpg
+hoc/**/*.jpeg
+hoc/**/*.png
+hoc/**/*.webp
+hoc/**/*.heic
+hoc/**/*.JPG
+hoc/**/*.JPEG
+hoc/**/*.PNG
+hoc/**/*.HEIC

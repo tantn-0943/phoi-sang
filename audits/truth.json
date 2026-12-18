@@ -1,6 +1,6 @@
 {
  "version": 1,
- "note": "Đáp án duyệt dáng và trang phục, ghi theo góp ý trong chat. Khóa là SHA-1 của file ảnh gốc; ảnh không nằm trong repo.",
+ "note": "Phân tích từng ảnh của bộ học, ghi theo góp ý trong chat. Khóa là SHA-1 của file ảnh gốc; ảnh nằm trong hoc/<mục>/ trên máy bạn, không nằm trong repo. pending: Claude đã đọc, chờ bạn duyệt. kps: khung xương chuẩn 17 khớp theo thứ tự COCO, [x, y, v] theo tỉ lệ ảnh; v = 2 thấy, 1 bị che (đoán), 0 ngoài khung (đoán). kpsPending/shotPending: phần đó chưa được duyệt dù ảnh đã chốt.",
  "photos": [
   {
    "sha1": "b8d54465b25f87fb3b7d0ec3d4941690487859b0",
@@ -28,7 +28,22 @@
     "hairLength": "búi",
     "extras": "cầm sách đọc trên đùi; bông tai",
     "headwearColor": "#f2b8c8",
-    "kindStyle": "cổ điển"
+    "kindStyle": "cổ điển",
+    "seatH": "cao hơn gối",
+    "feet": "bậc hoặc nền thấp hơn",
+    "back": "không tựa",
+    "place": "ngoài trời",
+    "behind": "tường",
+    "ground": "đá, xi măng",
+    "time": "chiều nắng vàng",
+    "light": "từ bên trái ảnh",
+    "bgColor": "#c9b394",
+    "sceneExtras": "dải gạch đỏ trên đỉnh tường; mảng khảm sành sứ xanh trắng góc trên trái; cây xanh và lan can phía trên; bóng lá loang lổ",
+    "framing": "quá gối",
+    "orient": "dọc",
+    "camH": "ngang mắt mẫu",
+    "lens": "tele",
+    "color2": "#f4f1ea"
    },
    "notes": "Mẫu cúi đọc sách cầm trên đùi. Không dựng giỏ hoa. Áo dài cổ điển Việt Nam; trên đầu là mấn (vòng khăn tròn) màu hồng.",
    "scene": {
@@ -63,7 +78,4346 @@
     "frame": "portrait"
    },
    "pose": "a2-doc-sach",
-   "outfit": "a2-aodai-hong"
+   "outfit": "a2-aodai-hong",
+   "category": "ngoi",
+   "file": "hoc/ngoi/anh-2-ao-dai-hong-bac-thang.jpg",
+   "shot": {
+    "focal35": 70,
+    "aperture": 2.8,
+    "shutter": "1/500",
+    "iso": 100,
+    "camH": 1.1,
+    "distance": 3.5,
+    "pitch": -3,
+    "light": "nắng chiều ấm qua tán lá, khoảng 4500K",
+    "note": "Bóng lá sắc nhưng tường sau lưng hơi mềm: khẩu khoảng f/2.8. Phối cảnh bậc thang ít méo nên ống từ 70mm trở lên."
+   },
+   "learned": [
+    {
+     "part": "person",
+     "title": "Dáng người (bạn đã chốt)",
+     "items": [
+      "Ngồi trên bậc đá, thân thẳng, quay 3/4 sang trái ảnh, đầu hơi cúi, mắt nhìn xuống cuốn sách.",
+      "Cuốn sách mở đặt trên đùi. Tay phải đỡ dưới bìa sách, tay trái lật trang.",
+      "Hai chân duỗi xuống các bậc dưới chứ không gập vuông góc; chân gần máy duỗi dài hơn.",
+      "Áo dài cổ điển màu hồng, quần lụa trắng, mấn hồng, guốc hồng. Giỏ hoa ly trong ảnh gốc được bỏ, thay bằng cuốn sách."
+     ]
+    },
+    {
+     "part": "scene",
+     "title": "Bối cảnh (bạn đã chốt)",
+     "items": [
+      "Mẫu ngồi trên bậc đá granite xám, bàn chân đặt xuống bậc dưới; cầu thang đi xuống về phía trước mặt mẫu (bên trái ảnh), các bậc cao hơn lên dần bên phải.",
+      "Ngay sau lưng là tường đá rửa màu be, cao khoảng 2,2 m, trên đỉnh là dải gạch đỏ.",
+      "Góc trên bên trái: dải gạch đỏ chạy chéo xuống, phía trên có mảng khảm sành sứ xanh trắng trong khung gạch đỏ.",
+      "Trên đỉnh tường: cây xanh và lan can màu nâu đỏ phía bên phải.",
+      "Nắng chiều ấm chiếu từ phía trước bên trái, xuyên qua lá nên bóng lá loang lổ trên tường và người mẫu.",
+      "Ảnh khung dọc, máy đứng thấp hơn bậc mẫu ngồi, gần ngang tầm mắt mẫu."
+     ]
+    },
+    {
+     "part": "shot",
+     "title": "Cách chụp (Claude ước tính, chưa duyệt)",
+     "items": [
+      "Khung dọc 2:3, lấy từ đầu xuống quá gối; chân mẫu ra ngoài mép dưới bên trái.",
+      "Máy gần ngang tầm mắt mẫu, đứng thấp hơn bậc mẫu ngồi, hơi chúc xuống (thấy rõ mặt các bậc bên phải).",
+      "Khoảng 70mm quy đổi, cách mẫu khoảng 3,5 m, khẩu f/2.8, 1/500s, ISO 100 (nắng)."
+     ]
+    }
+   ],
+   "kps": [
+    [
+     0.465,
+     0.487,
+     2
+    ],
+    [
+     0.48,
+     0.466,
+     2
+    ],
+    [
+     0.455,
+     0.465,
+     1
+    ],
+    [
+     0.549,
+     0.457,
+     2
+    ],
+    [
+     0.44,
+     0.46,
+     1
+    ],
+    [
+     0.63,
+     0.555,
+     2
+    ],
+    [
+     0.475,
+     0.54,
+     1
+    ],
+    [
+     0.663,
+     0.667,
+     2
+    ],
+    [
+     0.447,
+     0.678,
+     1
+    ],
+    [
+     0.549,
+     0.779,
+     1
+    ],
+    [
+     0.349,
+     0.687,
+     1
+    ],
+    [
+     0.562,
+     0.749,
+     1
+    ],
+    [
+     0.474,
+     0.745,
+     1
+    ],
+    [
+     0.293,
+     0.819,
+     1
+    ],
+    [
+     0.248,
+     0.798,
+     1
+    ],
+    [
+     0.2,
+     1.06,
+     0
+    ],
+    [
+     0.1,
+     1.05,
+     0
+    ]
+   ],
+   "kpsBy": "claude, bạn sửa tay, khuỷu phải và hai gối",
+   "kpsPending": true,
+   "shotPending": true,
+   "redo": {
+    "status": "Claude đọc lại từ đầu theo yêu cầu của bạn (18/12), chờ bạn duyệt",
+    "at": "2026-12-18T16:30:00+07:00",
+    "series": "H · áo dài hồng bậc đá (cùng bộ ngồi 18)",
+    "fields": {
+     "posture": "ngồi trên bậc hoặc ghế",
+     "torso": "thẳng",
+     "head": "cúi",
+     "facing": "nghiêng 3/4 sang trái",
+     "gaze": "nhìn xuống",
+     "armL": "cầm đồ",
+     "armR": "cầm đồ",
+     "legs": "đặt xuống sàn",
+     "kind": "áo dài",
+     "sleeve": "dài",
+     "length": "chạm đất",
+     "neck": "cổ cao",
+     "pattern": "hoa",
+     "color1": "#f78fb1",
+     "headwear": "khăn vấn, mấn (vòng khăn tròn)",
+     "headwearColor": "#e9b6c9",
+     "hairColor": "#1d1c18",
+     "hairLength": "búi",
+     "extras": "giỏ tre cao cắm hoa ly hồng, ruy băng hồng buộc quai; bông tai đá hồng",
+     "seat": "bậc thang",
+     "seatH": "cao hơn gối",
+     "feet": "bậc hoặc nền thấp hơn",
+     "back": "không tựa",
+     "place": "ngoài trời",
+     "behind": "tường",
+     "ground": "đá, xi măng",
+     "time": "chiều nắng vàng",
+     "light": "từ bên trái ảnh",
+     "bgColor": "#cfb08e",
+     "sceneExtras": "tường đá rửa màu be, đỉnh lát gạch đỏ chạy chéo; khảm sành sứ xanh trắng góc trên trái; cây xanh và lan can phía trên; cầu thang đá granite đi lên bên phải; giỏ hoa ly trước mặt; bóng lá loang lổ",
+     "framing": "quá gối",
+     "orient": "dọc",
+     "camH": "ngang mắt mẫu",
+     "lens": "tele"
+    },
+    "notes": "Ngồi trên bậc đá, người quay 3/4 về trái ảnh, đầu cúi, mắt nhìn xuống; giỏ tre cao cắm hoa ly hồng đặt trước mặt che từ ngực xuống, hai tay khuất sau giỏ; tà áo dài trải xuống các bậc về trái ảnh.",
+    "learned": [
+     {
+      "part": "person",
+      "title": "Dáng người",
+      "items": [
+       "Ngồi trên bậc đá, thân thẳng, người quay 3/4 về trái ảnh, sát tường sau lưng nhưng không tựa.",
+       "Đầu cúi khá sâu và hơi nghiêng về trái ảnh, mắt nhìn xuống gần như nhắm, môi khép."
+      ]
+     },
+     {
+      "part": "person",
+      "title": "Hai tay và chân",
+      "items": [
+       "Hai bàn tay đều khuất sau giỏ hoa. Tay trái (bên phải ảnh) thả dọc thân rồi đưa vào giữa vành giỏ; tay phải (phía xa máy) cũng đưa ra trước giữ giỏ.",
+       "Hai chân bị tà áo che hết: gối nằm phía trái ảnh, mở khoảng 120–130°, cẳng chân duỗi xuống các bậc dưới về trái ảnh, bàn chân ra ngoài mép dưới."
+      ]
+     },
+     {
+      "part": "person",
+      "title": "Quần áo và tóc",
+      "items": [
+       "Áo dài lụa satin hồng (#f78fb1 chỗ có nắng), dệt chìm hoa văn mây và hoa màu nhạt; cổ cao đứng, cài khuy chéo bằng hạt ngọc trai từ cổ xuống nách phải; tay dài.",
+       "Tà trước dài, trải xuống các bậc dưới về góc dưới trái, nhạt dần sang hồng trắng.",
+       "Mấn (vòng khăn tròn) satin hồng nhạt; tóc đen rẽ ngôi giữa, búi thấp sau gáy, vài sợi mai rủ hai bên má; bông tai đá hồng.",
+       "Không thấy quần và giày trong ảnh."
+      ]
+     },
+     {
+      "part": "person",
+      "title": "Khác với bản đang dựng",
+      "items": [
+       "Bản bạn chốt trước đây dựng theo ý bạn: cầm sách đọc trên đùi thay cho giỏ hoa, quần lụa trắng, guốc hồng. Ảnh gốc không có sách; quần và giày không thấy.",
+       "Khi duyệt bản đọc lại này, bạn chọn dựng theo ảnh (giỏ hoa ly, hai tay giữ giỏ) hay giữ cuốn sách."
+      ]
+     },
+     {
+      "part": "scene",
+      "title": "Bối cảnh",
+      "items": [
+       "Sau lưng là tường đá rửa màu be (#cfb08e), cao hơn đầu mẫu nhiều; đỉnh tường là dải gạch đỏ chạy ngang rồi chạy chéo xuống ở góc trên trái.",
+       "Góc trên trái: mảng khảm sành sứ xanh trắng (hình cá, chim) trong khung gạch đỏ. Trên đỉnh tường: bụi cây xanh, lan can và tường gạch cũ phía trên bên phải.",
+       "Bên phải mẫu: cầu thang đá granite xám đi lên, thấy rõ mặt bậc.",
+       "Trước mặt mẫu: giỏ tre cao miệng loe cắm đầy hoa ly hồng có đốm, nụ xanh vàng; ruy băng hồng buộc quai thả xuống bậc. Giỏ đứng trên bậc ngay dưới chỗ ngồi, che người từ ngực xuống đùi."
+      ]
+     },
+     {
+      "part": "scene",
+      "title": "Chỗ ngồi để dựng lại",
+      "items": [
+       "Ngồi trên một bậc đá, bàn chân đặt ở các bậc thấp hơn về trái ảnh; chỗ ngồi cao hơn gối.",
+       "Bậc cao khoảng 15–17 cm, mặt bậc rộng khoảng 35 cm; giỏ hoa cao khoảng 45–50 cm."
+      ]
+     },
+     {
+      "part": "scene",
+      "title": "Ánh sáng",
+      "items": [
+       "Nắng chiều ấm khoảng 4500K từ phía trước bên trái ảnh, xuyên qua tán lá nên bóng lá loang lổ trên tường, áo và giỏ.",
+       "Nắng soi một bên má phía trái ảnh; bóng đầu đổ lên tường bên phải."
+      ]
+     },
+     {
+      "part": "shot",
+      "title": "Cách chụp (Claude ước tính)",
+      "items": [
+       "Khung dọc 2:3, từ khá xa trên đầu xuống bậc dưới giỏ hoa; chân mẫu ra ngoài mép dưới bên trái.",
+       "Máy cao khoảng 1,5 m, nhỉnh hơn mắt mẫu, chúc xuống khoảng 3° (thấy miệng giỏ và mặt các bậc bên phải).",
+       "Khoảng 70mm quy đổi, cách mẫu khoảng 3,5 m, f/2.8, 1/500s, ISO 100.",
+       "Bản cũ ghi máy cao 1,1 m: số đó mâu thuẫn với góc chúc xuống và với bối cảnh đã dựng (mắt mẫu cao 1,4 m), nên mình sửa thành 1,5 m."
+      ]
+     }
+    ],
+    "shot": {
+     "focal35": 70,
+     "aperture": 2.8,
+     "shutter": "1/500",
+     "iso": 100,
+     "camH": 1.5,
+     "distance": 3.5,
+     "pitch": -3,
+     "light": "nắng chiều ấm qua tán lá từ trước bên trái, khoảng 4500K",
+     "note": "Claude ước tính từ ảnh; file không có EXIF"
+    },
+    "kps": [
+     [
+      0.465,
+      0.487,
+      2
+     ],
+     [
+      0.48,
+      0.466,
+      2
+     ],
+     [
+      0.455,
+      0.465,
+      1
+     ],
+     [
+      0.549,
+      0.457,
+      2
+     ],
+     [
+      0.44,
+      0.46,
+      1
+     ],
+     [
+      0.63,
+      0.555,
+      2
+     ],
+     [
+      0.475,
+      0.54,
+      1
+     ],
+     [
+      0.663,
+      0.667,
+      2
+     ],
+     [
+      0.447,
+      0.678,
+      1
+     ],
+     [
+      0.549,
+      0.779,
+      1
+     ],
+     [
+      0.349,
+      0.687,
+      1
+     ],
+     [
+      0.562,
+      0.749,
+      1
+     ],
+     [
+      0.474,
+      0.745,
+      1
+     ],
+     [
+      0.293,
+      0.819,
+      1
+     ],
+     [
+      0.248,
+      0.798,
+      1
+     ],
+     [
+      0.2,
+      1.06,
+      0
+     ],
+     [
+      0.1,
+      1.05,
+      0
+     ]
+    ],
+    "kpsBy": "claude, bạn sửa tay, khuỷu phải và hai gối"
+   }
+  },
+  {
+   "sha1": "0d94c54b416cace61263277f02adacce1fe9d337",
+   "name": "ảnh 3: áo dài xanh lụa nhăn, tựa tường vàng, cầm hoa thiên điểu",
+   "pending": true,
+   "status": "Claude đã đọc ảnh trong chat, chờ bạn duyệt trong tab này",
+   "at": "2026-12-17T17:30:00+07:00",
+   "fields": {
+    "posture": "đứng",
+    "seat": "không ngồi",
+    "torso": "ngả ra sau",
+    "head": "cúi",
+    "facing": "nghiêng 3/4 sang trái",
+    "gaze": "nhìn xuống",
+    "armL": "cầm đồ",
+    "armR": "cầm đồ",
+    "legs": "dồn trụ một chân",
+    "kind": "áo dài",
+    "sleeve": "dài",
+    "length": "chạm đất",
+    "neck": "cổ cao",
+    "pattern": "trơn",
+    "color1": "#c9cdbf",
+    "color2": "#cdb9b8",
+    "headwear": "hoa cài",
+    "headwearColor": "#d9a9c4",
+    "hairColor": "#0b0a08",
+    "hairLength": "dài",
+    "extras": "cầm cành hoa thiên điểu đỏ; bím tóc to vắt qua vai trái; hoa nhỏ màu hồng cài tóc",
+    "back": "tựa tường",
+    "place": "ngoài trời",
+    "behind": "cửa, cửa sổ",
+    "ground": "đá, xi măng",
+    "time": "trời râm",
+    "light": "từ trước mặt mẫu",
+    "bgColor": "#cf9d66",
+    "sceneExtras": "cửa gỗ pa-nô xanh ngọc đã bạc; cửa chớp lá sách xanh xám; bậc đá cũ có rêu; tấm biển trắng nhòe ở tiền cảnh phải",
+    "framing": "toàn thân",
+    "orient": "dọc",
+    "camH": "ngang mắt mẫu",
+    "lens": "tele"
+   },
+   "notes": "Đứng tựa vai trái vào tường vàng, cúi nhìn xuống bông hoa. Áo dài mặc hai lớp: ngoài là lụa nhăn xanh nhạt tay loe, trong là áo hồng phấn, quần satin hồng ánh kim. Ngoài hiên một ngôi nhà cổ: cửa gỗ xanh phía sau, cửa chớp trên tường vàng.",
+   "learned": [
+    {
+     "title": "Dáng người",
+     "items": [
+      "Đứng ở bậc dưới cùng, người quay 3/4 về phía trái ảnh. Vai trái và lưng tựa vào bức tường vàng bên phải ảnh.",
+      "Đầu cúi nhẹ về phía trái ảnh, mắt nhìn xuống, miệng mỉm cười khép.",
+      "Hai chân bị váy che hết. Mình đoán cô dồn trọng lượng lên chân phía tường, chân kia hơi chùng.",
+      "Tà trước bị hất sang trái ảnh như có gió, để lộ lớp áo hồng bên trong."
+     ],
+     "part": "person"
+    },
+    {
+     "title": "Hai tay",
+     "items": [
+      "Cả hai cẳng tay đặt ngang eo, bắt chéo nhau trước bụng.",
+      "Tay trái (phía tường) gập khuỷu, bàn tay nắm cuống hoa, ngón chúc xuống.",
+      "Tay phải đặt hờ lên trên mu bàn tay trái, các ngón duỗi thả lỏng, hơi xòe, chỉ về phía tường.",
+      "Móng tay dài, sơn màu nude."
+     ],
+     "part": "person"
+    },
+    {
+     "title": "Hoa đang cầm",
+     "items": [
+      "Một cành hoa thiên điểu (chim thiên đường) dài khoảng 70–80 cm.",
+      "Bông hoa có mo xanh xám, các cánh nhọn màu đỏ cam (#be3d3a) chĩa lên như mào chim.",
+      "Bông hoa tựa lên cẳng tay trái gần khuỷu, quay về phía tường.",
+      "Cuống xanh chạy chéo qua hai bàn tay, đầu cuống hơi ửng đỏ, buông xuống phía trái ảnh tới ngang gối."
+     ],
+     "part": "person"
+    },
+    {
+     "title": "Quần áo",
+     "items": [
+      "Áo dài mặc hai lớp, giống kiểu áo lồng xưa.",
+      "Lớp ngoài là lụa tafta nhăn, ánh nhũ, màu xanh ngọc nhạt: chỗ sáng #d1d4cb, chỗ bóng #818672.",
+      "Lớp ngoài có cổ cao. Gần cổ có thêu vài bông hoa nhỏ màu hồng; phần còn lại trơn.",
+      "Tay áo dài, loe rộng từ khuỷu xuống. Lớp hồng phấn bên trong lộ ra ở cổ tay (#cfbdba).",
+      "Tà ngoài dài gần chạm đất. Mép gấu tà trước có viền ren trắng.",
+      "Lớp trong là áo dài lụa trơn màu hồng phấn (#cdb9b8), gấu viền hồng đậm hơn, dài tới cách đất khoảng một gang tay.",
+      "Quần ống rộng bằng satin ánh kim hồng ánh đồng (chỗ sáng #b89c9a, chỗ tối #976346). Quần dài chùng xuống đất, phủ kín bàn chân nên không thấy giày.",
+      "Một dải satin lộ ra theo đường xẻ tà bên phải."
+     ],
+     "part": "person"
+    },
+    {
+     "title": "Tóc",
+     "items": [
+      "Tóc đen tuyền (#0b0a08), không mái, chải ngược ôm sát đầu, lỏa xòa một sợi nhỏ ở thái dương.",
+      "Tóc vấn lỏng sau gáy, rồi tết thành một bím to, lỏng, hơi xù, vắt qua vai trái thả xuống trước ngực tới ngang eo.",
+      "Cài 4 bông hoa nhỏ màu hồng tím nhạt: 3 bông ở búi, 1 bông sát tai nơi bím bắt đầu."
+     ],
+     "part": "person"
+    },
+    {
+     "part": "person",
+     "title": "AI của game đọc sai",
+     "items": [
+      "Tư thế: AI nói ngồi (31%), thực tế đứng.",
+      "Trên đầu: AI nói khăn vấn, thực tế là hoa cài.",
+      "Tay áo: AI nói không tay, thực tế dài và loe.",
+      "Độ dài: AI nói quá gối, thực tế chạm đất.",
+      "Họa tiết: AI nói ren, thực tế là lụa nhăn trơn.",
+      "Tóc: AI nói búi, thực tế là bím dài.",
+      "Màu chính: AI lấy nhầm màu bím tóc (#726d5a).",
+      "Màu tóc: AI nói nâu, thực tế đen."
+     ]
+    },
+    {
+     "title": "Bối cảnh",
+     "items": [
+      "Đúng là ngoài hiên một ngôi nhà cổ, kiểu phố cổ Hội An.",
+      "Bên phải ảnh là tường quét vôi vàng nghệ (#cf9d66), loang lổ rêu mốc và vết bong tróc. Cô tựa vào bức tường này; tường chạy chéo từ máy vào sâu.",
+      "Trên bức tường đó, phía trên bên phải, có một cửa sổ cửa chớp (lá sách) bằng gỗ sơn xanh xám bạc màu (#929e9b), cánh mở áp vào tường.",
+      "Phía sau lưng, bên trái ảnh, là một cánh cửa gỗ pa-nô sơn xanh ngọc nhạt đã bạc (#aeb2b0), đóng kín. Cửa chia ô: hai ô đứng ở trên, một ô ngang ở giữa, hai ô đứng ở dưới.",
+      "Hai bên cửa là tường vàng. Chân cửa có ngạch với dải hoa văn chữ triện.",
+      "Dưới chân là hai, ba bậc đá cũ sẫm màu (#2f2a1d), có rêu xanh ở mép bậc.",
+      "Sát ống kính, mép phải ảnh, có một tấm biển trắng chữ xanh bị nhòe mờ (tiền cảnh xóa phông).",
+      "Chữ \"CM\" ở trên cùng là logo của studio chụp, không dựng vào cảnh."
+     ],
+     "part": "scene"
+    },
+    {
+     "part": "scene",
+     "title": "Ánh sáng",
+     "items": [
+      "Ban ngày, trời râm hoặc đứng trong bóng nhà. Ánh sáng mềm, không có bóng gắt, sáng hơn từ phía trước-trái (hướng cô đang nhìn).",
+      "Tông ấm vàng pha xanh ngọc nhạt, độ bão hòa vừa."
+     ]
+    },
+    {
+     "part": "scene",
+     "title": "AI của game đọc sai",
+     "items": [
+      "Thời gian: CLIP nói ban đêm, thực tế ban ngày trời râm."
+     ]
+    },
+    {
+     "part": "shot",
+     "title": "Cách chụp",
+     "items": [
+      "Khung dọc 2:3, lấy toàn thân, đầu ở khoảng 1/10 từ trên xuống.",
+      "Ống tele (khoảng 85 mm), máy cách 4–5 m, ngang tầm ngực, nền nhòe nhẹ.",
+      "Khẩu khoảng f/2.8, 1/250s, ISO 200 (trời râm). Máy để ngang, không ngẩng không chúc."
+     ]
+    }
+   ],
+   "category": "dung",
+   "file": "hoc/dung/anh-3-ao-dai-xanh-tua-tuong.jpg",
+   "shot": {
+    "focal35": 85,
+    "aperture": 2.8,
+    "shutter": "1/250",
+    "iso": 200,
+    "camH": 1.3,
+    "distance": 4.5,
+    "pitch": 0,
+    "light": "trời râm, sáng tản, khoảng 6000K",
+    "note": "Cạnh cửa và tường đứng thẳng nên máy để ngang. Cửa phía sau còn khá rõ, còn tấm biển sát ống kính nhòe hẳn: khẩu khoảng f/2.8."
+   }
+  },
+  {
+   "sha1": "a5fba75fafb85db19673e13103c9980548f2ff74",
+   "name": "ngồi 01: áo len da báo, đọc tạp chí trên ghế tàu điện",
+   "status": "bạn đã sửa trong chat: vắt chéo thả lỏng chân trái lên chân phải, hở gối; tay phải theo khung bạn kéo; các ô khác chờ bạn duyệt; soát lại theo bản kiểm định 4 bước (18/12): giữ chân trái vắt lên chân phải, dời cổ tay phải từ ngón tay về mép bo tay áo · 18/12 lần 2: soát nhận xét mới, vẫn giữ chân trái vắt lên chân phải và hông như cũ (kèm bằng chứng), cổ tay phải dời vào đúng mép bo tay áo · 18/12 lần 3: chân theo toạ độ bạn gửi và quy tắc 6, gối trái hạ 0,025 vào giữa khối vải lồi để có chữ X; cổ chân phải đặt dưới khung",
+   "at": "2026-12-18T09:45:00+07:00",
+   "pending": true,
+   "category": "ngoi",
+   "file": "hoc/ngoi/476018933_28726238956967305_3404423470477077535_n.jpg",
+   "series": "A · áo len da báo (01, 03, 04)",
+   "fields": {
+    "posture": "ngồi trên bậc hoặc ghế",
+    "torso": "thẳng",
+    "head": "cúi",
+    "facing": "nghiêng 3/4 sang trái",
+    "gaze": "nhìn xuống",
+    "armL": "cầm đồ",
+    "armR": "cầm đồ",
+    "legs": "bắt chéo",
+    "kind": "áo + chân váy",
+    "sleeve": "dài",
+    "length": "quá gối",
+    "neck": "cổ V",
+    "pattern": "chấm, da báo",
+    "color1": "#cbbba8",
+    "color2": "#1b1c20",
+    "headwear": "không",
+    "hairColor": "#1c1b1d",
+    "hairLength": "búi",
+    "extras": "tạp chí mở trên đùi; áo cổ lọ trắng bên trong; tất trắng hai sọc đen; ba lô đen to đặt cạnh, treo gấu trúc bông và thỏ bông hồng",
+    "seat": "băng ghế dài",
+    "seatH": "ngang gối",
+    "feet": "trên sàn, nền dưới ghế",
+    "back": "không tựa",
+    "place": "trong nhà",
+    "behind": "cửa, cửa sổ",
+    "time": "trời râm",
+    "light": "sau lưng mẫu (ngược sáng)",
+    "bgColor": "#e4e5e2",
+    "sceneExtras": "băng ghế nhựa liền trong toa tàu điện (đoạn trái màu vàng nghệ, chỗ ngồi màu trắng xám); cửa sổ kính lớn bo góc ngay sau lưng; ba lô đen to trên ghế cạnh mẫu",
+    "framing": "quá gối",
+    "orient": "dọc",
+    "camH": "ngang mắt mẫu",
+    "lens": "tele"
+   },
+   "notes": "Ngồi thẳng trên băng ghế nhựa trong toa tàu điện, vắt cao chân trái lên chân phải (gối trái nhấc gần ngang hông, thả lỏng hở gối), cúi đọc tạp chí đặt trên đùi. Áo len cardigan be họa tiết da báo, viền trắng sọc đỏ, chân váy xếp ly đen.",
+   "learned": [
+    {
+     "part": "person",
+     "title": "Dáng người",
+     "items": [
+      "Trục thân thẳng, ngồi sâu vào ghế, hơi đổ về trước khoảng 10° để nhìn tạp chí; vai ngang, song song mép ảnh; người quay nhẹ 3/4 về trái ảnh (thấy vạt áo bên phải ảnh nhiều hơn).",
+      "Đầu cúi khoảng 25–30°, không nghiêng (hai mắt ngang nhau), mặt xoay về trái ảnh nhiều hơn thân một chút; mắt nhìn xuống trang tạp chí, miệng mỉm cười nhẹ."
+     ]
+    },
+    {
+     "part": "person",
+     "title": "Hai tay và chân",
+     "items": [
+      "Tạp chí khổ to mở, nằm nghiêng trên đùi, là điểm tựa của hai tay. Tay phải (bên trái ảnh): cánh tay trên áp sát sườn, khuỷu gập khoảng 90°, cẳng tay đưa về trước, bàn tay đỡ mép trái tạp chí từ bên dưới.",
+      "Tay trái (bên phải ảnh): cánh tay trên thả dọc thân, khuỷu gập khoảng 90°, cẳng tay nằm ngang qua bụng, bàn tay đặt trên trang giữa giữ trang. Hai khuỷu khép sát người.",
+      "Vắt cao chân trái lên chân phải, thả lỏng hở gối (bạn đã xác nhận): đùi trái bắt chéo qua gần gốc đùi phải và hơi chếch lên, gối trái nhấc cao gần ngang hông, nằm ở khối vải lồi góc trên bên trái váy ngay dưới tạp chí; gối trái cao hơn gối phải nhiều (khoảng 15% chiều cao ảnh) và lệch về bên phải người mẫu (trái ảnh). Giữa hai gối là khoảng hở tam giác lớn bị váy che.",
+      "Cẳng chân trái là đường chéo dài từ gối xuống ra ngoài cẳng chân phải, tới cổ chân có tất trắng sọc đen ngay mép dưới khung. Chân phải làm trụ: gối phải lộ xương bánh chè ngay dưới gấu váy, cẳng chân phải thẳng đứng và bị khung cắt ở giữa ống, cổ chân phải nằm dưới khung."
+     ]
+    },
+    {
+     "part": "person",
+     "title": "Khối hình và thần thái",
+     "items": [
+      "Thân là một khối chữ nhật đứng (vai ngang, hông); hai cánh tay khép thành tam giác hướng vào tạp chí ở giữa, cũng là chỗ mắt nhìn tới.",
+      "Đùi trái gần như nằm ngang từ hông (bên phải ảnh) sang gối (bên trái ảnh) ngay dưới tạp chí; cẳng chân trái là đường chéo dài từ gối xuống mép dưới khung. Cùng với đầu cúi lệch trái, bố cục nghiêng về trái và được cân lại bằng khoảng sáng bên phải; không đối xứng.",
+      "Thần thái tự nhiên, thư thái như đang đọc thật: vai thả lỏng, khuỷu khép, không gồng."
+     ]
+    },
+    {
+     "part": "person",
+     "title": "Quần áo và tóc",
+     "items": [
+      "Áo len cardigan đan dày dáng rộng, tay dài phồng, bo cổ tay trắng sọc đỏ.",
+      "Nền be sữa (#cbbba8) với đốm da báo lớn màu nâu (#8a5f45); nẹp áo và cổ V màu trắng có sọc đỏ tươi (#e03a2c); một cúc gỗ nâu.",
+      "Trong là áo cổ lọ trắng. Chân váy xếp ly đen (#1b1c20) dài quá gối.",
+      "Tất trắng cao cổ hai sọc đen, giày da đen đế bánh mì.",
+      "Tóc đen búi cao sau đỉnh đầu, vài sợi mái lưa thưa, hai lọn mai thả bên má."
+     ]
+    },
+    {
+     "part": "scene",
+     "title": "Bối cảnh",
+     "items": [
+      "Trong toa tàu điện: băng ghế nhựa liền chạy dọc thành toa. Đoạn ghế bên trái ảnh màu vàng nghệ (#e7b24a), đoạn mẫu ngồi màu trắng xám.",
+      "Ngay sau lưng là ô cửa sổ kính lớn bo góc, khung trắng; ngoài kính là nhà cao tầng nhòe, gần như cháy trắng.",
+      "Cạnh hông phải mẫu (bên trái ảnh) là ba lô đen to có dây đai thả xuống sàn, treo gấu trúc bông và thỏ bông hồng."
+     ]
+    },
+    {
+     "part": "scene",
+     "title": "Chỗ ngồi để dựng lại",
+     "items": [
+      "Băng ghế cao khoảng 45 cm (ngang gối), mặt ghế sâu khoảng 45 cm; thành toa và cửa sổ ngay sau lưng.",
+      "Bàn chân đặt trên sàn ngay trước mép ghế, gối gập khoảng 90°. Ba lô cao khoảng 40 cm đặt sát hông."
+     ]
+    },
+    {
+     "part": "scene",
+     "title": "Ánh sáng",
+     "items": [
+      "Ban ngày, sáng trắng tản từ cửa sổ sau lưng (hơi ngược sáng); mặt được hắt sáng mềm từ thành toa trắng phía trước.",
+      "Ảnh sáng cao (high-key), màu trắng hơi lạnh, không có bóng gắt."
+     ]
+    },
+    {
+     "part": "shot",
+     "title": "Cách chụp (Claude ước tính)",
+     "items": [
+      "Khung dọc 2:3, từ đầu xuống giữa ống chân; mẫu lệch phải, ba lô chiếm nửa trái khung.",
+      "Máy đứng bên kia lối đi, cách khoảng 2,5 m, ngang ngực mẫu (khoảng 1 m), gần như không chúc.",
+      "Tele khoảng 85 mm, f/2 (cửa sổ nhòe hẳn), 1/250 s, ISO 400."
+     ]
+    }
+   ],
+   "shot": {
+    "focal35": 85,
+    "aperture": 2,
+    "shutter": "1/250",
+    "iso": 400,
+    "camH": 1.0,
+    "distance": 2.5,
+    "pitch": -2,
+    "light": "sáng ban ngày qua cửa sổ sau lưng, tản, khoảng 5800K",
+    "note": "Claude ước tính từ ảnh; file không còn EXIF (ảnh tải từ Facebook)"
+   },
+   "kps": [
+    [
+     0.638,
+     0.255,
+     2
+    ],
+    [
+     0.683,
+     0.233,
+     2
+    ],
+    [
+     0.623,
+     0.232,
+     2
+    ],
+    [
+     0.75,
+     0.24,
+     2
+    ],
+    [
+     0.593,
+     0.235,
+     1
+    ],
+    [
+     0.83,
+     0.35,
+     2
+    ],
+    [
+     0.5,
+     0.35,
+     2
+    ],
+    [
+     0.825,
+     0.55,
+     2
+    ],
+    [
+     0.493,
+     0.536,
+     2
+    ],
+    [
+     0.555,
+     0.578,
+     2
+    ],
+    [
+     0.35,
+     0.598,
+     2
+    ],
+    [
+     0.76,
+     0.69,
+     1
+    ],
+    [
+     0.56,
+     0.68,
+     1
+    ],
+    [
+     0.46,
+     0.685,
+     1
+    ],
+    [
+     0.55,
+     0.838,
+     1
+    ],
+    [
+     0.37,
+     0.99,
+     0
+    ],
+    [
+     0.548,
+     1.13,
+     0
+    ]
+   ],
+   "kpsBy": "claude, bạn sửa khuỷu phải; cổ tay phải Claude dời về chỗ bàn tay ra khỏi bo tay áo (18/12); 18/12 lần 2: cổ tay phải dời đúng mép bo tay áo; 18/12 lần 3: chân theo toạ độ bạn gửi + quy tắc 6 (gối trái ở giữa khối vải lồi 0,46/0,685; cổ chân phải dưới khung vì chân phải bị cắt giữa ống)"
+  },
+  {
+   "sha1": "27e99960bf2cef814c2411d05f81814cbe6c132f",
+   "name": "ngồi 02: váy ống hoa nhí, ngồi bệt kiểu nàng tiên cá, vén tóc trên đồi cỏ",
+   "status": "bạn đã sửa trong chat: ngồi bệt kiểu nàng tiên cá, chân phải dựng gối, chân trái gần thẳng; các ô khác chờ bạn duyệt",
+   "at": "2026-12-18T09:45:00+07:00",
+   "pending": true,
+   "category": "ngoi",
+   "file": "hoc/ngoi/476094016_623963986841871_3896485212142304131_n.jpg",
+   "series": "B · váy ống hoa nhí (02, 05)",
+   "fields": {
+    "posture": "ngồi bệt",
+    "torso": "thẳng",
+    "head": "thẳng",
+    "facing": "nghiêng 3/4 sang phải",
+    "gaze": "nhìn sang phải",
+    "armL": "đặt lên gối hoặc đùi",
+    "armR": "chạm tóc hoặc đầu",
+    "legs": "co gối",
+    "kind": "váy liền",
+    "sleeve": "không tay",
+    "length": "ngắn",
+    "neck": "trễ vai",
+    "pattern": "hoa",
+    "color1": "#f1e9ea",
+    "headwear": "không",
+    "hairColor": "#15141a",
+    "hairLength": "ngang vai",
+    "extras": "bó hoa hồng phấn gói ruy băng hồng, có hoa baby trắng, đặt trên cỏ cạnh mẫu; nhẫn bạc; bông tai nhỏ",
+    "seat": "bãi cỏ",
+    "seatH": "sát đất",
+    "feet": "cùng mặt đất đang ngồi",
+    "back": "không tựa",
+    "place": "ngoài trời",
+    "behind": "đồi, cánh đồng",
+    "ground": "cỏ",
+    "time": "trời râm",
+    "light": "tản đều",
+    "bgColor": "#c0c7cf",
+    "sceneExtras": "đồi cỏ xanh; phía sau là bờ đất đỏ, cây khô lác đác, dãy núi mờ xa; trời mây xám nhạt; bó hoa hồng gói ruy băng đặt trên cỏ góc dưới trái",
+    "framing": "quá gối",
+    "orient": "dọc",
+    "camH": "ngang mắt mẫu",
+    "lens": "tele"
+   },
+   "notes": "Ngồi bệt trên đồi cỏ kiểu nàng tiên cá: chân phải co dựng gối, chân trái thả lỏng gần thẳng. Tay phải vén tóc sau tai, tay trái đặt hờ trên gối, quay mặt nhìn xa về bên phải ảnh. Váy ống trắng hoa nhí hồng.",
+   "learned": [
+    {
+     "part": "person",
+     "title": "Dáng người",
+     "items": [
+      "Ngồi bệt trên cỏ kiểu nàng tiên cá (bạn đã xác nhận), thân thẳng, vai mở về phía máy, hai chân ngả về phía phải ảnh.",
+      "Đầu thẳng, quay sang phải ảnh, mắt nhìn xa về bên phải, môi khép, nét mặt trầm."
+     ]
+    },
+    {
+     "part": "person",
+     "title": "Hai tay và chân",
+     "items": [
+      "Tay phải (bên trái ảnh) gập khuỷu, đưa lên vén tóc sau tai, khuỷu tay chĩa ra ngoài.",
+      "Tay trái (bên phải ảnh) thả xuống, bàn tay úp hờ trên gối đang dựng.",
+      "Chân (bạn đã xác nhận): chân phải co, dựng gối lên; chân trái thả lỏng, gập nhẹ, gần như duỗi thẳng nằm trên cỏ. Cả hai chân ngả về phía phải ảnh."
+     ]
+    },
+    {
+     "part": "person",
+     "title": "Quần áo và tóc",
+     "items": [
+      "Váy ống (cúp ngực) nhún chun cả phần thân trên, chân váy xòe ngắn trên gối.",
+      "Vải trắng ngà (#f1e9ea) in hoa nhí hồng (#e29aac) lá xanh nhỏ.",
+      "Tóc đen ngang vai, rẽ ngôi lệch, gió thổi tung; trang điểm môi đỏ cam, nhẫn bạc, bông tai nhỏ."
+     ]
+    },
+    {
+     "part": "scene",
+     "title": "Bối cảnh",
+     "items": [
+      "Đồi cỏ xanh thoai thoải. Phía sau xa là bờ đất đỏ, vài cây khô, dãy núi xanh xám mờ ở đường chân trời bên phải.",
+      "Nửa trên khung là trời mây xám nhạt. Bó hoa hồng phấn gói ruy băng hồng đặt trên cỏ ở góc dưới trái."
+     ]
+    },
+    {
+     "part": "scene",
+     "title": "Chỗ ngồi để dựng lại",
+     "items": [
+      "Ngồi thẳng trên mặt cỏ phẳng (không có bậc), hông và hai bàn chân cùng trên cỏ.",
+      "Gối phải dựng cao khoảng 40 cm; chân trái nằm gần thẳng, gối chỉ gập khoảng 15–20°.",
+      "Đường chân trời ngang vai mẫu nên máy đặt thấp gần tầm mắt người ngồi (khoảng 0,8 m)."
+     ]
+    },
+    {
+     "part": "scene",
+     "title": "Ánh sáng",
+     "items": [
+      "Trời nhiều mây, sáng tản đều, không có bóng rõ; mặt sáng hơn một chút ở phía mẫu đang nhìn.",
+      "Tông trong, hơi lạnh, da sáng hồng."
+     ]
+    },
+    {
+     "part": "shot",
+     "title": "Cách chụp (Claude ước tính)",
+     "items": [
+      "Khung dọc 2:3, từ đầu xuống quá gối; mẫu chiếm hai phần ba khung, khoảng trời phía trên.",
+      "Máy ngồi thấp ngang tầm mắt mẫu (khoảng 0,8 m), cách 3 m.",
+      "Tele khoảng 85 mm, f/1.8 (nền đồi nhòe mịn), 1/640 s, ISO 100."
+     ]
+    }
+   ],
+   "shot": {
+    "focal35": 85,
+    "aperture": 1.8,
+    "shutter": "1/640",
+    "iso": 100,
+    "camH": 0.8,
+    "distance": 3,
+    "pitch": 0,
+    "light": "trời nhiều mây, sáng tản, khoảng 6000K",
+    "note": "Claude ước tính từ ảnh; file không còn EXIF (ảnh tải từ Facebook)"
+   },
+   "kps": [
+    [
+     0.556,
+     0.373,
+     2
+    ],
+    [
+     0.574,
+     0.357,
+     2
+    ],
+    [
+     0.505,
+     0.344,
+     2
+    ],
+    [
+     0.59,
+     0.37,
+     1
+    ],
+    [
+     0.402,
+     0.357,
+     2
+    ],
+    [
+     0.615,
+     0.535,
+     2
+    ],
+    [
+     0.275,
+     0.5,
+     2
+    ],
+    [
+     0.59,
+     0.71,
+     2
+    ],
+    [
+     0.356,
+     0.6,
+     2
+    ],
+    [
+     0.673,
+     0.736,
+     2
+    ],
+    [
+     0.353,
+     0.445,
+     2
+    ],
+    [
+     0.52,
+     0.85,
+     1
+    ],
+    [
+     0.32,
+     0.84,
+     1
+    ],
+    [
+     0.739,
+     0.908,
+     2
+    ],
+    [
+     0.69,
+     0.765,
+     2
+    ],
+    [
+     0.95,
+     1.08,
+     0
+    ],
+    [
+     0.8,
+     1.02,
+     0
+    ]
+   ],
+   "kpsBy": "claude, bạn sửa cổ tay trái và gối trái"
+  },
+  {
+   "sha1": "f8399fe26a0f833e387f7f8ad40ae0cdf9816be4",
+   "name": "ngồi 03: áo len da báo, đọc sách trên dãy ghế nhà ga",
+   "status": "Claude đã đọc ảnh, chờ bạn duyệt trong tab này; soát lại theo 3 bước kiểm định khung xương của bạn (18/12): sửa chỗ \"cả hai đế giày chạm sàn\"",
+   "at": "2026-12-18T09:45:00+07:00",
+   "pending": true,
+   "category": "ngoi",
+   "file": "hoc/ngoi/476160895_28726239166967284_4755948349743134762_n.jpg",
+   "series": "A · áo len da báo (01, 03, 04)",
+   "fields": {
+    "posture": "ngồi trên bậc hoặc ghế",
+    "torso": "thẳng",
+    "head": "cúi",
+    "facing": "nghiêng 3/4 sang trái",
+    "gaze": "nhìn xuống",
+    "armL": "cầm đồ",
+    "armR": "cầm đồ",
+    "legs": "bắt chéo",
+    "kind": "áo + chân váy",
+    "sleeve": "dài",
+    "length": "quá gối",
+    "neck": "cổ V",
+    "pattern": "chấm, da báo",
+    "color1": "#cbbba8",
+    "color2": "#1b1c20",
+    "headwear": "không",
+    "hairColor": "#1c1b1d",
+    "hairLength": "búi",
+    "extras": "sách mở cầm trước bụng; ba lô đen đặt ghế bên cạnh, treo gấu trúc bông và thỏ bông hồng; tất trắng hai sọc đen; giày da đen đế bánh mì",
+    "seat": "băng ghế dài",
+    "seatH": "ngang gối",
+    "feet": "trên sàn, nền dưới ghế",
+    "back": "không tựa",
+    "place": "trong nhà",
+    "behind": "cửa, cửa sổ",
+    "ground": "gạch",
+    "time": "trời râm",
+    "light": "từ bên phải ảnh",
+    "bgColor": "#dcdedb",
+    "sceneExtras": "nhà ga tàu điện trên cao: dãy ghế nhựa xanh dương liền khung thép chạy chéo; tường trắng có biển báo bên trái; khung thép tròn lớn và mái kính phía trên; vách kính, cây xanh nhòe bên phải; sàn gạch trắng bóng; tủ inox, hộp cứu hỏa đỏ",
+    "framing": "toàn thân",
+    "orient": "ngang",
+    "camH": "ngang mắt mẫu",
+    "lens": "tiêu chuẩn"
+   },
+   "notes": "Ngồi một mình trên dãy ghế nhựa xanh dài của nhà ga tàu điện trên cao, cúi đọc sách, ba lô đặt ghế bên cạnh. Cùng bộ đồ với ngồi 01.",
+   "learned": [
+    {
+     "part": "person",
+     "title": "Dáng người",
+     "items": [
+      "Ngồi trên một ghế nhựa trong dãy ghế liền, người quay 3/4 về phía trái ảnh, thân thẳng hơi đổ về trước.",
+      "Đầu cúi, mắt nhìn xuống trang sách."
+     ]
+    },
+    {
+     "part": "person",
+     "title": "Hai tay và chân",
+     "items": [
+      "Hai tay cầm cuốn sách mở trước bụng, khuỷu tay tì nhẹ lên đùi.",
+      "Hai chân duỗi chéo ra trước về phía trái ảnh, kiểu \"duỗi chân bắt chéo nhẹ\" ở cổ chân: bàn chân phải gác lên mũi giày chân trái, gót nhấc khỏi sàn; chỉ đế giày chân trái chạm sàn. Gối khuất dưới chân váy."
+     ]
+    },
+    {
+     "part": "person",
+     "title": "Quần áo và tóc",
+     "items": [
+      "Áo len cardigan đan dày dáng rộng, tay dài phồng, bo cổ tay trắng sọc đỏ.",
+      "Nền be sữa (#cbbba8) với đốm da báo lớn màu nâu (#8a5f45); nẹp áo và cổ V màu trắng có sọc đỏ tươi (#e03a2c); một cúc gỗ nâu.",
+      "Trong là áo cổ lọ trắng. Chân váy xếp ly đen (#1b1c20) dài quá gối.",
+      "Tất trắng cao cổ hai sọc đen, giày da đen đế bánh mì.",
+      "Tóc đen búi cao sau đỉnh đầu, vài sợi mái lưa thưa, hai lọn mai thả bên má."
+     ]
+    },
+    {
+     "part": "scene",
+     "title": "Bối cảnh",
+     "items": [
+      "Sân chờ nhà ga tàu điện trên cao. Dãy ghế nhựa xanh dương (#2f5fb8) gắn trên dầm thép xám, chạy chéo từ góc trái sâu ra phải gần máy; mẫu ngồi giữa dãy.",
+      "Bên trái là mảng tường trắng có biển báo đỏ cam; phía trên là khung thép tròn lớn và mái kính; bên phải là vách kính lan can, ngoài là cây xanh nhòe.",
+      "Sàn gạch trắng lớn bóng, phản chiếu nhẹ. Ghế bên phải mẫu đặt ba lô đen."
+     ]
+    },
+    {
+     "part": "scene",
+     "title": "Chỗ ngồi để dựng lại",
+     "items": [
+      "Ghế nhựa liền dãy cao khoảng 45 cm, mặt ghế lõm, lưng ghế cao khoảng 40 cm; mẫu không tựa lưng.",
+      "Dãy ghế dài hơn 10 chỗ, mẫu ngồi ghế thứ 3–4 tính từ đầu gần máy; khoảng trống sàn lớn phía trước."
+     ]
+    },
+    {
+     "part": "scene",
+     "title": "Ánh sáng",
+     "items": [
+      "Ban ngày, sáng tản từ vách kính lớn bên phải ảnh và mái kính; cả cảnh sáng cao, trắng lạnh.",
+      "Bóng dưới ghế mềm, không có nắng gắt."
+     ]
+    },
+    {
+     "part": "shot",
+     "title": "Cách chụp (Claude ước tính)",
+     "items": [
+      "Khung ngang 3:2, toàn thân nhỏ ở giữa hơi lệch phải; dãy ghế dẫn mắt từ trái vào mẫu.",
+      "Máy đứng thấp ngang tầm mắt mẫu (khoảng 1 m), cách khoảng 5,5 m, chĩa thẳng.",
+      "Khoảng 50 mm, f/2.8, 1/320 s, ISO 200."
+     ]
+    }
+   ],
+   "shot": {
+    "focal35": 50,
+    "aperture": 2.8,
+    "shutter": "1/320",
+    "iso": 200,
+    "camH": 1.0,
+    "distance": 5.5,
+    "pitch": 0,
+    "light": "sáng ban ngày qua vách kính, tản, khoảng 6000K",
+    "note": "Claude ước tính từ ảnh; file không còn EXIF (ảnh tải từ Facebook)"
+   },
+   "kps": [
+    [
+     0.647,
+     0.385,
+     2
+    ],
+    [
+     0.66,
+     0.368,
+     2
+    ],
+    [
+     0.65,
+     0.366,
+     1
+    ],
+    [
+     0.693,
+     0.355,
+     2
+    ],
+    [
+     0.66,
+     0.35,
+     1
+    ],
+    [
+     0.717,
+     0.44,
+     2
+    ],
+    [
+     0.665,
+     0.425,
+     1
+    ],
+    [
+     0.693,
+     0.58,
+     2
+    ],
+    [
+     0.633,
+     0.54,
+     1
+    ],
+    [
+     0.62,
+     0.585,
+     2
+    ],
+    [
+     0.575,
+     0.56,
+     1
+    ],
+    [
+     0.65,
+     0.615,
+     1
+    ],
+    [
+     0.62,
+     0.6,
+     1
+    ],
+    [
+     0.54,
+     0.595,
+     1
+    ],
+    [
+     0.545,
+     0.585,
+     1
+    ],
+    [
+     0.49,
+     0.81,
+     1
+    ],
+    [
+     0.51,
+     0.77,
+     2
+    ]
+   ],
+   "kpsBy": "claude"
+  },
+  {
+   "sha1": "95ac0625854bf8af1b9ecaf27bb6b20ae1451699",
+   "name": "ngồi 04: áo len da báo, ghế nhựa quán vỉa hè, cầm điếu cày",
+   "status": "Claude đã đọc ảnh, chờ bạn duyệt trong tab này; soát lại theo 3 bước kiểm định khung xương của bạn (18/12): khung xương gọi nhầm bên gối (gối trên là gối trái), đã sửa; soát theo bộ 5 quy tắc (18/12)",
+   "at": "2026-12-18T09:45:00+07:00",
+   "pending": true,
+   "category": "ngoi",
+   "file": "hoc/ngoi/476229400_28726239390300595_2175185282360742405_n.jpg",
+   "series": "A · áo len da báo (01, 03, 04)",
+   "fields": {
+    "posture": "ngồi trên bậc hoặc ghế",
+    "torso": "cúi về trước",
+    "head": "cúi",
+    "facing": "chính diện",
+    "gaze": "nhìn xuống",
+    "armL": "đặt lên gối hoặc đùi",
+    "armR": "cầm đồ",
+    "legs": "bắt chéo",
+    "kind": "áo + chân váy",
+    "sleeve": "dài",
+    "length": "quá gối",
+    "neck": "cổ V",
+    "pattern": "chấm, da báo",
+    "color1": "#cbbba8",
+    "color2": "#1b1c20",
+    "headwear": "không",
+    "hairColor": "#1c1b1d",
+    "hairLength": "búi",
+    "extras": "điếu cày tre to (dài khoảng 70 cm) đưa lên miệng như đang rít, dáng tạo dáng vui; tất trắng sọc đen; giày da đen đế bánh mì; túi vải trắng và gấu trúc bông trên ghế phía sau",
+    "seat": "ghế đẩu",
+    "seatH": "thấp hơn gối",
+    "feet": "trên sàn, nền dưới ghế",
+    "back": "không tựa",
+    "place": "ngoài trời",
+    "behind": "nhà cửa, phố",
+    "ground": "đá, xi măng",
+    "time": "trời râm",
+    "light": "từ trước mặt mẫu",
+    "bgColor": "#9b4a3e",
+    "sceneExtras": "quầy tạp hóa vỉa hè: kệ đỏ treo đầy gói bim bim, nước chai; tủ kem đỏ; bàn nhựa vàng thấp có cốc trà đá; vài ghế nhựa vàng; kệ sắt vàng bày bánh bên phải; vỉa hè xi măng xám",
+    "framing": "toàn thân",
+    "orient": "dọc",
+    "camH": "thấp hơn mắt mẫu",
+    "lens": "tiêu chuẩn"
+   },
+   "notes": "Ngồi ghế nhựa vàng trước quầy tạp hóa vỉa hè, vắt chân, cúi ghé miệng vào điếu cày tre to như đang rít thuốc lào. Cùng bộ đồ với ngồi 01.",
+   "learned": [
+    {
+     "part": "person",
+     "title": "Dáng người",
+     "items": [
+      "Ngồi chính diện máy trên ghế nhựa thấp, thân đổ về trước, đầu cúi ghé miệng vào đầu điếu cày.",
+      "Mắt nhìn xuống (gần như nhắm), nét mặt tinh nghịch."
+     ]
+    },
+    {
+     "part": "person",
+     "title": "Hai tay và chân",
+     "items": [
+      "Tay phải (bên trái ảnh) nắm thân điếu ngay dưới miệng; điếu cày chéo từ miệng xuống bên trái ảnh, đáy chạm cạnh bàn.",
+      "Tay trái (bên phải ảnh) đặt trên gối của chân đang vắt.",
+      "Vắt chéo chân trái lên chân phải, hai gối cùng lệch về phải ảnh: gối trái nằm trên (tay trái đặt lên), gối phải khuất ngay dưới. Cẳng chân trái vắt chéo trước cẳng chân phải thành chữ X, bàn chân trái nhấc khỏi đất ở trái ảnh. Chân phải trụ thẳng, bàn chân phải chạm đất ở phải ảnh. Hai bàn chân đi giày đế dày chĩa về phía máy, rất to ở tiền cảnh."
+     ]
+    },
+    {
+     "part": "person",
+     "title": "Quần áo và tóc",
+     "items": [
+      "Áo len cardigan đan dày dáng rộng, tay dài phồng, bo cổ tay trắng sọc đỏ.",
+      "Nền be sữa (#cbbba8) với đốm da báo lớn màu nâu (#8a5f45); nẹp áo và cổ V màu trắng có sọc đỏ tươi (#e03a2c); một cúc gỗ nâu.",
+      "Trong là áo cổ lọ trắng. Chân váy xếp ly đen (#1b1c20) dài quá gối.",
+      "Tất trắng cao cổ hai sọc đen, giày da đen đế bánh mì.",
+      "Tóc đen búi thấp sau gáy, mái thưa."
+     ]
+    },
+    {
+     "part": "scene",
+     "title": "Bối cảnh",
+     "items": [
+      "Vỉa hè trước một quầy tạp hóa: kệ sắt đỏ treo đầy gói bim bim, nước chai, đồ lặt vặt; tủ kem đỏ có chữ trắng sau lưng bên trái.",
+      "Bên trái là bàn nhựa vàng thấp có cốc trà đá; phía sau thêm vài ghế nhựa vàng; bên phải là kệ sắt vàng bày bánh kẹo.",
+      "Nền vỉa hè xi măng xám, có vài mẩu rác nhỏ."
+     ]
+    },
+    {
+     "part": "scene",
+     "title": "Chỗ ngồi để dựng lại",
+     "items": [
+      "Ghế nhựa vàng kiểu quán trà đá cao khoảng 40 cm, thấp hơn gối một chút nên đùi hơi dốc lên.",
+      "Bàn nhựa vàng cao khoảng 50 cm đặt sát bên phải mẫu; điếu cày tì cạnh bàn."
+     ]
+    },
+    {
+     "part": "scene",
+     "title": "Ánh sáng",
+     "items": [
+      "Ban ngày, trong bóng mái hiên; sáng mềm từ phía lòng đường (phía máy) rọi vào mặt.",
+      "Màu tươi, nhiều đỏ vàng từ kệ hàng."
+     ]
+    },
+    {
+     "part": "shot",
+     "title": "Cách chụp (Claude ước tính)",
+     "items": [
+      "Khung dọc 2:3, toàn thân; giày đặt sát mép dưới, to ở tiền cảnh.",
+      "Máy hạ thấp (khoảng 0,8 m), cách khoảng 2,3 m, chúc nhẹ xuống.",
+      "Khoảng 50 mm, f/2, 1/320 s, ISO 400."
+     ]
+    }
+   ],
+   "shot": {
+    "focal35": 50,
+    "aperture": 2,
+    "shutter": "1/320",
+    "iso": 400,
+    "camH": 0.8,
+    "distance": 2.3,
+    "pitch": -5,
+    "light": "bóng mái hiên ban ngày, khoảng 5500K",
+    "note": "Claude ước tính từ ảnh; file không còn EXIF (ảnh tải từ Facebook)"
+   },
+   "kps": [
+    [
+     0.571,
+     0.282,
+     2
+    ],
+    [
+     0.598,
+     0.257,
+     2
+    ],
+    [
+     0.538,
+     0.262,
+     2
+    ],
+    [
+     0.641,
+     0.243,
+     1
+    ],
+    [
+     0.503,
+     0.256,
+     1
+    ],
+    [
+     0.713,
+     0.33,
+     2
+    ],
+    [
+     0.44,
+     0.335,
+     2
+    ],
+    [
+     0.766,
+     0.455,
+     2
+    ],
+    [
+     0.398,
+     0.465,
+     2
+    ],
+    [
+     0.734,
+     0.474,
+     2
+    ],
+    [
+     0.455,
+     0.376,
+     2
+    ],
+    [
+     0.65,
+     0.575,
+     1
+    ],
+    [
+     0.49,
+     0.575,
+     1
+    ],
+    [
+     0.705,
+     0.5,
+     2
+    ],
+    [
+     0.725,
+     0.56,
+     1
+    ],
+    [
+     0.645,
+     0.785,
+     2
+    ],
+    [
+     0.745,
+     0.815,
+     2
+    ]
+   ],
+   "kpsBy": "claude"
+  },
+  {
+   "sha1": "1c4ae6761bd7fb80cab231fb8e04b24031c83736",
+   "name": "ngồi 05: váy ống hoa nhí, chống tay ngả người trên sườn đồi",
+   "status": "Claude viết lại phần người theo khung bạn gửi (tay trụ, điểm tựa, chân) và sửa khung xương; chờ bạn duyệt",
+   "at": "2026-12-18T09:45:00+07:00",
+   "pending": true,
+   "category": "ngoi",
+   "file": "hoc/ngoi/476365155_623963903508546_4391218252443335964_n.jpg",
+   "series": "B · váy ống hoa nhí (02, 05)",
+   "fields": {
+    "posture": "ngồi bệt",
+    "torso": "ngả ra sau",
+    "head": "thẳng",
+    "facing": "nghiêng 3/4 sang phải",
+    "gaze": "nhìn sang phải",
+    "armL": "đặt lên gối hoặc đùi",
+    "armR": "đặt lên vật bên cạnh",
+    "legs": "duỗi thẳng",
+    "kind": "váy liền",
+    "sleeve": "không tay",
+    "length": "ngắn",
+    "neck": "trễ vai",
+    "pattern": "hoa",
+    "color1": "#f1e9ea",
+    "headwear": "không",
+    "hairColor": "#15141a",
+    "hairLength": "ngang vai",
+    "extras": "bó hoa hồng phấn gói ruy băng hồng và vương miện bạc đính đá đặt trên cỏ cạnh tay phải; chân trần",
+    "seat": "bãi cỏ",
+    "seatH": "sát đất",
+    "feet": "cùng mặt đất đang ngồi",
+    "back": "chống tay ra sau",
+    "place": "ngoài trời",
+    "behind": "đồi, cánh đồng",
+    "ground": "cỏ",
+    "time": "trời râm",
+    "light": "từ bên phải ảnh",
+    "bgColor": "#7c8a57",
+    "sceneExtras": "sườn đồi cỏ xanh dốc lên phía sau; bờ đất đỏ, lối mòn đất trắng; góc trên trái thấy mặt nước xanh xám; bó hoa hồng và vương miện bạc trên cỏ",
+    "framing": "toàn thân",
+    "orient": "dọc",
+    "camH": "cao hơn mắt mẫu",
+    "lens": "tele"
+   },
+   "notes": "Ngồi bệt trên sườn đồi cỏ, ngả ra sau dồn lên tay phải duỗi thẳng chống trên cỏ, tay trái thả hờ trên đùi; hai chân duỗi chéo sang phải ảnh, gối trái cao hơn gối phải, chồng nhẹ ở cổ chân; mặt quay nghiêng sang phải. Cùng bộ với ngồi 02.",
+   "learned": [
+    {
+     "part": "person",
+     "title": "Trục thân và đầu",
+     "items": [
+      "Ngồi bệt trên sườn cỏ, thân ngả ra sau khoảng 15° và đổ nhẹ về bên phải của mẫu (trái ảnh), dồn lên tay trụ.",
+      "Đầu xoay gần hẳn sang phải ảnh (góc nghiêng), cằm hơi nâng, mắt nhìn xa. Cổ dài và thẳng, vai trần ngang; đường cổ nối xuống vai phải rồi chạy liền theo cánh tay trụ."
+     ]
+    },
+    {
+     "part": "person",
+     "title": "Tay trụ và tay thả lỏng",
+     "items": [
+      "Tay trụ là tay phải (bên trái ảnh): duỗi thẳng, khuỷu khóa, chéo xuống ra sau lưng. Bàn tay úp trên cỏ, ngón hướng ra ngoài, đè lên cuống bó hoa cát tường; tay này đỡ phần lớn sức nặng thân trên.",
+      "Tay thả lỏng là tay trái (bên phải ảnh): cánh tay trên thả dọc sườn, khuỷu gập nhẹ khoảng 140°, bàn tay úp hờ trên đùi trái sát mép váy."
+     ]
+    },
+    {
+     "part": "person",
+     "title": "Chân",
+     "items": [
+      "Hai chân duỗi chéo sang phải ảnh, xuôi theo dốc; gối chùng tự nhiên, không thẳng đơ.",
+      "Chân trái (phía xa máy) gập nhiều hơn, khoảng 115°, gối nhô cao. Chân phải (phía gần máy) duỗi dài hơn, gối gập khoảng 140° và nằm thấp hơn gối trái.",
+      "Hai cẳng chân chụm dần về cổ chân: bàn chân phải ở trước che cổ chân trái. Không thấy trục cẳng chân cắt chữ X hay bàn chân nhấc lên, nên ghi là duỗi chụm cổ chân, không phải bắt chéo. Chân trần, gót chạm cỏ ở góc dưới phải."
+     ]
+    },
+    {
+     "part": "person",
+     "title": "Điểm tựa và đường nét",
+     "items": [
+      "Sức nặng dồn lên ba điểm: mông (lệch về hông phải), bàn tay phải và gót chân.",
+      "Hình khối là một tam giác lớn đỉnh ở đầu: cạnh trái là đường từ cổ qua vai phải xuống bàn tay trụ, cạnh phải là thân và hai chân chạy xuống góc dưới phải, đáy là mặt cỏ.",
+      "Thần thái thả lỏng, mơ màng: mặt quay đi, tay trái buông nhẹ, chân không gồng."
+     ]
+    },
+    {
+     "part": "person",
+     "title": "Quần áo và tóc",
+     "items": [
+      "Váy ống (cúp ngực) nhún chun cả phần thân trên, chân váy xòe ngắn trên gối.",
+      "Vải trắng ngà (#f1e9ea) in hoa nhí hồng (#e29aac) lá xanh nhỏ.",
+      "Tóc đen ngang vai, rẽ ngôi lệch, gió thổi tung; trang điểm môi đỏ cam, nhẫn bạc, bông tai nhỏ."
+     ]
+    },
+    {
+     "part": "scene",
+     "title": "Bối cảnh",
+     "items": [
+      "Sườn đồi cỏ xanh dốc lên phía sau mẫu; xa hơn là bờ đất đỏ lở và lối mòn đất trắng.",
+      "Góc trên trái lộ mặt nước (hồ) xanh xám. Bó hoa hồng phấn gói ruy băng và vương miện bạc nằm trên cỏ cạnh tay phải mẫu."
+     ]
+    },
+    {
+     "part": "scene",
+     "title": "Chỗ ngồi để dựng lại",
+     "items": [
+      "Mặt cỏ dốc khoảng 10–15° xuống về phía phải ảnh; mẫu ngồi theo dốc, chân duỗi xuôi dốc.",
+      "Tay chống phía sau hông khoảng 30 cm; không cần ghế hay bậc."
+     ]
+    },
+    {
+     "part": "scene",
+     "title": "Ánh sáng",
+     "items": [
+      "Trời râm chiều muộn, sáng tản; phía phải ảnh (hướng mẫu nhìn) sáng hơn, nên mặt và chân sáng đều.",
+      "Tông xanh cỏ dịu, da sáng hồng, độ tương phản thấp."
+     ]
+    },
+    {
+     "part": "shot",
+     "title": "Cách chụp (Claude ước tính)",
+     "items": [
+      "Khung dọc 2:3, toàn thân; mẫu chiếm nửa dưới, sườn đồi làm nền phía trên.",
+      "Máy đứng hoặc khom (khoảng 1,3 m), cao hơn mắt mẫu, chúc xuống khoảng 12°; cách khoảng 5 m.",
+      "Tele khoảng 85 mm, f/2, 1/500 s, ISO 100."
+     ]
+    }
+   ],
+   "shot": {
+    "focal35": 85,
+    "aperture": 2,
+    "shutter": "1/500",
+    "iso": 100,
+    "camH": 1.3,
+    "distance": 5,
+    "pitch": -12,
+    "light": "trời râm chiều muộn, sáng tản, khoảng 5800K",
+    "note": "Claude ước tính từ ảnh; file không còn EXIF (ảnh tải từ Facebook)"
+   },
+   "kps": [
+    [
+     0.512,
+     0.423,
+     2
+    ],
+    [
+     0.506,
+     0.405,
+     1
+    ],
+    [
+     0.49,
+     0.405,
+     2
+    ],
+    [
+     0.457,
+     0.416,
+     1
+    ],
+    [
+     0.42,
+     0.418,
+     2
+    ],
+    [
+     0.52,
+     0.515,
+     2
+    ],
+    [
+     0.332,
+     0.525,
+     2
+    ],
+    [
+     0.55,
+     0.645,
+     2
+    ],
+    [
+     0.241,
+     0.655,
+     2
+    ],
+    [
+     0.605,
+     0.68,
+     2
+    ],
+    [
+     0.154,
+     0.758,
+     2
+    ],
+    [
+     0.558,
+     0.72,
+     1
+    ],
+    [
+     0.454,
+     0.745,
+     1
+    ],
+    [
+     0.791,
+     0.73,
+     2
+    ],
+    [
+     0.766,
+     0.802,
+     2
+    ],
+    [
+     0.972,
+     0.924,
+     1
+    ],
+    [
+     0.959,
+     0.958,
+     2
+    ]
+   ],
+   "kpsBy": "claude"
+  },
+  {
+   "sha1": "0dd78646a7e6fd790dd5589eb5e86e60d333bed3",
+   "name": "ngồi 06: áo dài xanh ngọc, ngồi ngạch cửa nhà cổ, cầm lan hồ điệp",
+   "status": "bạn gửi phân tích dạng JSON; Claude đối chiếu ảnh và ghi lại: chân trái vắt lên chân phải theo quy tắc chân vắt của bạn (cùng buổi chụp với ngồi 08), chờ bạn duyệt · 18/12: gối dời lên sát mép ngạch theo toạ độ bạn gửi và luật bậu ghế; thân trên, hông, cổ chân của bạn trùng khung sau khi quy đổi nên giữ",
+   "at": "2026-12-18T09:45:00+07:00",
+   "pending": true,
+   "category": "ngoi",
+   "file": "hoc/ngoi/603793127_1880943139961671_7455277571157922039_n.jpg",
+   "series": "C · áo dài xanh ngọc nhà cổ (06, 07, 08)",
+   "fields": {
+    "posture": "ngồi trên bậc hoặc ghế",
+    "torso": "thẳng",
+    "head": "nghiêng trái",
+    "facing": "nghiêng 3/4 sang trái",
+    "gaze": "nhìn máy",
+    "armL": "đặt lên vật bên cạnh",
+    "armR": "cầm đồ",
+    "legs": "bắt chéo",
+    "kind": "áo dài",
+    "sleeve": "dài",
+    "length": "chạm đất",
+    "neck": "cổ cao",
+    "pattern": "hoa",
+    "color1": "#d4dac4",
+    "color2": "#e8a0a6",
+    "headwear": "hoa cài",
+    "headwearColor": "#f4f1ea",
+    "hairColor": "#3a2a22",
+    "hairLength": "búi",
+    "extras": "cành lan hồ điệp trắng (5–6 bông) cầm ngang trên đùi; bông lan trắng cài tóc bên phải đầu",
+    "seat": "bậc thềm, bậc cửa",
+    "seatH": "ngang gối",
+    "feet": "bậc hoặc nền thấp hơn",
+    "back": "không tựa",
+    "place": "trong nhà",
+    "behind": "cửa, cửa sổ",
+    "ground": "gạch",
+    "time": "chiều nắng vàng",
+    "light": "từ bên trái ảnh",
+    "bgColor": "#3e2c22",
+    "sceneExtras": "cửa gỗ hai cánh mở toang hai bên, ngạch cửa gỗ cao; sau lưng là sân trong nhà cổ: bậc đá xám, vách gỗ song tiện, lan can con tiện, chậu đá chạm hoa trồng cây khô; nền gạch cũ; vệt nắng xiên qua song cửa trên sàn trước mặt",
+    "framing": "toàn thân",
+    "orient": "ngang",
+    "camH": "ngang mắt mẫu",
+    "lens": "tiêu chuẩn"
+   },
+   "notes": "Ngồi trên ngạch cửa gỗ giữa hai cánh cửa mở của nhà cổ, chống tay trái duỗi thẳng lên ngạch cửa, tay phải cầm cành lan hồ điệp trên đùi; hai chân vắt chéo (trái lên phải) buông chéo xuống nền về trái ảnh; mặt nhìn thẳng máy, đầu nghiêng nhẹ.",
+   "learned": [
+    {
+     "part": "person",
+     "title": "Trục thân và đầu",
+     "items": [
+      "Mặt nhìn thẳng máy, đầu nghiêng nhẹ khoảng 10° về phía trái ảnh (về vai phải của mẫu), không cúi không ngẩng.",
+      "Thân quay 3/4 về trái ảnh, ngả ra sau khoảng 8°, đổ nhẹ về phía tay chống (phải ảnh); vai trái hạ thấp, vai phải nhô cao hơn."
+     ]
+    },
+    {
+     "part": "person",
+     "title": "Tay trụ và tay thả lỏng",
+     "items": [
+      "Tay trụ là tay trái (bên phải ảnh): duỗi gần thẳng (khuỷu khoảng 175°), dang ra khoảng 30°, lòng bàn tay úp trên ngạch cửa gỗ; tay áo chuông rủ thẳng xuống.",
+      "Tay phải (bên trái ảnh) thả lỏng, khuỷu gập khoảng 100°, bàn tay đặt trên đùi phải, giữ cành lan hồ điệp trắng nằm ngang qua đùi."
+     ]
+    },
+    {
+     "part": "person",
+     "title": "Chân",
+     "items": [
+      "Ngồi trên ngạch cửa cao (khoảng 40–55 cm), hông gập khoảng 105°; hai đùi nằm theo mặt ngạch, chĩa về phía máy và trái ảnh.",
+      "Hai gối xếp chồng sát mép trước ngạch cửa, ngang tầm hông: gối trái (chân trên) là khối vải phồng ngay cạnh cành lan, cao hơn gối phải và lệch về bên phải người mẫu (trái ảnh); gối phải nằm ngay trên mép ngạch. Quần lụa hồng lộ qua khe xẻ tà ở mép ngạch, dưới đùi phải.",
+      "Hai cẳng chân gần song song (lệch nhau khoảng 8°), cùng đổ chéo xuống nền về góc dưới trái ảnh. Chân trên là chân trái: bàn chân trái nhấc khỏi nền, nằm xa hơn về trái ảnh; mũi giày phải chạm nền đá. Bàn chân nhấc lên là dấu hiệu vắt chéo.",
+      "Tà trước rủ thẳng ở giữa là vải rỗng, không có chân bên trong. Gối và hông khuất dưới tà nên là khớp đoán; độ mở (ép sát hay hở gối) không xác định được."
+     ]
+    },
+    {
+     "part": "person",
+     "title": "Điểm tựa và đường nét",
+     "items": [
+      "Sức nặng dồn lên mông trên ngạch cửa và bàn tay trái; mũi chân dưới chỉ chạm nhẹ nền.",
+      "Hình khối: tay trụ và thân tạo một tam giác bên phải ảnh; hai chân và tà áo là một đường chéo dài xuống góc dưới trái, đối lại với tay trụ chéo xuống góc dưới phải."
+     ]
+    },
+    {
+     "part": "person",
+     "title": "Quần áo và tóc",
+     "items": [
+      "Áo dài lụa gấm xanh ngọc rất nhạt (#d4dac4), hoa văn chìm cùng màu (chỉ thấy khi có nắng); tay áo loe rộng kiểu tay chuông, dài phủ quá cổ tay.",
+      "Quần lụa hồng phấn (#e8a0a6), lộ ra ở chỗ xẻ tà khi ngồi.",
+      "Tóc nâu đen ánh nâu, uốn lọn, búi thấp lỏng sau gáy, thả vài lọn xoăn hai bên má; một bông lan hồ điệp trắng cài bên phải đầu (bên trái ảnh)."
+     ]
+    },
+    {
+     "part": "scene",
+     "title": "Bối cảnh",
+     "items": [
+      "Khung cửa gỗ lớn của nhà cổ, hai cánh cửa gỗ pa-nô mở toang hai bên tạo khung tối cho ảnh.",
+      "Sau lưng mẫu là sân trong: ba bậc đá xám, vách gỗ có song tiện, lan can con tiện, bên phải là chậu đá chạm hoa lớn trồng cành cây khô.",
+      "Trước mặt mẫu là nền gạch cũ, có những vệt nắng xiên chiếu qua song cửa."
+     ]
+    },
+    {
+     "part": "scene",
+     "title": "Chỗ ngồi để dựng lại",
+     "items": [
+      "Ngạch cửa gỗ cao khoảng 40–45 cm (ngang gối), dày khoảng 15 cm, dài khoảng 2,5 m giữa hai cánh cửa.",
+      "Bàn chân đặt trên nền gạch phía trước, thấp hơn ngạch cửa; tà áo trải xuống nền."
+     ]
+    },
+    {
+     "part": "scene",
+     "title": "Ánh sáng",
+     "items": [
+      "Nắng chiều thấp, ấm, chiếu xiên từ phía trước bên trái qua song cửa; mặt và áo sáng, cánh cửa bên trái ánh nâu đỏ.",
+      "Gian trước máy và hai cánh cửa tối hơn hẳn; tóc có viền sáng ấm."
+     ]
+    },
+    {
+     "part": "shot",
+     "title": "Cách chụp (Claude ước tính)",
+     "items": [
+      "Khung ngang 4:3, toàn thân ở giữa, hai cánh cửa làm khung hai bên, vệt nắng ở mép dưới.",
+      "Máy ngang ngực mẫu (khoảng 1 m), cách khoảng 4,5 m, chĩa thẳng.",
+      "Khoảng 50 mm, f/2.8, 1/200 s, ISO 400."
+     ]
+    }
+   ],
+   "shot": {
+    "focal35": 50,
+    "aperture": 2.8,
+    "shutter": "1/200",
+    "iso": 400,
+    "camH": 1.0,
+    "distance": 4.5,
+    "pitch": 0,
+    "light": "nắng chiều thấp chiếu xiên từ trái, khoảng 4500K",
+    "note": "Claude ước tính từ ảnh; file không còn EXIF (ảnh tải từ Facebook)"
+   },
+   "kps": [
+    [
+     0.512,
+     0.378,
+     2
+    ],
+    [
+     0.524,
+     0.366,
+     2
+    ],
+    [
+     0.5,
+     0.37,
+     2
+    ],
+    [
+     0.552,
+     0.366,
+     2
+    ],
+    [
+     0.494,
+     0.382,
+     1
+    ],
+    [
+     0.573,
+     0.462,
+     2
+    ],
+    [
+     0.48,
+     0.452,
+     2
+    ],
+    [
+     0.599,
+     0.557,
+     2
+    ],
+    [
+     0.457,
+     0.535,
+     2
+    ],
+    [
+     0.667,
+     0.68,
+     2
+    ],
+    [
+     0.435,
+     0.558,
+     2
+    ],
+    [
+     0.54,
+     0.655,
+     1
+    ],
+    [
+     0.485,
+     0.66,
+     1
+    ],
+    [
+     0.43,
+     0.63,
+     1
+    ],
+    [
+     0.45,
+     0.672,
+     1
+    ],
+    [
+     0.32,
+     0.8,
+     1
+    ],
+    [
+     0.355,
+     0.87,
+     1
+    ]
+   ],
+   "kpsBy": "claude; 18/12: gối theo toạ độ bạn gửi (đã quy đổi khung: x·0,84+0,134, y·0,904+0,071), gối trái dịch 0,016 sang trái ảnh để hai cẳng chân lệch dưới 10°"
+  },
+  {
+   "sha1": "9e55ae506101996882a9e90e69ea7711686c4d90",
+   "name": "ngồi 07: áo dài xanh ngọc, tay nâng cạnh hoa cài, nhìn xa",
+   "status": "bạn gửi phân tích dạng JSON; Claude đối chiếu ảnh và ghi lại, chờ bạn duyệt · 18/12: gối theo khung bạn sửa (gối trái cao cạnh cành lan, gối phải sát mép ngạch)",
+   "at": "2026-12-18T09:45:00+07:00",
+   "pending": true,
+   "category": "ngoi",
+   "file": "hoc/ngoi/603859368_1880942969961688_7060339848390256902_n.jpg",
+   "series": "C · áo dài xanh ngọc nhà cổ (06, 07, 08)",
+   "fields": {
+    "posture": "ngồi trên bậc hoặc ghế",
+    "torso": "thẳng",
+    "head": "thẳng",
+    "facing": "chính diện",
+    "gaze": "nhìn sang phải",
+    "armL": "đặt lên vật bên cạnh",
+    "armR": "chạm tóc hoặc đầu",
+    "legs": "bắt chéo",
+    "kind": "áo dài",
+    "sleeve": "dài",
+    "length": "chạm đất",
+    "neck": "cổ cao",
+    "pattern": "hoa",
+    "color1": "#d4dac4",
+    "color2": "#e8a0a6",
+    "headwear": "hoa cài",
+    "headwearColor": "#f4f1ea",
+    "hairColor": "#3a2a22",
+    "hairLength": "búi",
+    "extras": "cành lan hồ điệp trắng nằm trên đùi; bông lan trắng cài tóc bên phải đầu",
+    "seat": "bậc thềm, bậc cửa",
+    "seatH": "ngang gối",
+    "feet": "bậc hoặc nền thấp hơn",
+    "back": "không tựa",
+    "place": "trong nhà",
+    "behind": "cửa, cửa sổ",
+    "ground": "gạch",
+    "time": "chiều nắng vàng",
+    "light": "từ bên trái ảnh",
+    "bgColor": "#2a201b",
+    "sceneExtras": "ngạch cửa gỗ; nền sau tối: vách gỗ nâu, lan can song tiện, cành khô nhòe; cạnh phải là mép cánh cửa gỗ",
+    "framing": "nửa người",
+    "orient": "dọc",
+    "camH": "ngang mắt mẫu",
+    "lens": "tele"
+   },
+   "notes": "Ngồi trên ngạch cửa gỗ, chống tay trái duỗi thẳng xuống ngạch cửa, tay phải giơ lên chạm nhẹ búi tóc cạnh bông lan cài đầu; mắt nhìn ra ngoài khung bên phải ảnh; hai chân vắt chéo, cành lan nằm ngang qua đùi. Khung cắt ngang đùi.",
+   "learned": [
+    {
+     "part": "person",
+     "title": "Trục thân và đầu",
+     "items": [
+      "Mặt gần chính diện, xoay nhẹ khoảng 10° về phía phải ảnh; mắt nhìn ra ngoài khung về bên phải ảnh, ánh nhìn mơ màng; đầu gần như không nghiêng.",
+      "Thân ngả ra sau khoảng 5°, đổ nhẹ về phía tay chống (phải ảnh); vai phải nhô cao, vai trái hạ."
+     ]
+    },
+    {
+     "part": "person",
+     "title": "Tay trụ và tay điệu bộ",
+     "items": [
+      "Tay trụ là tay trái (bên phải ảnh): duỗi gần thẳng (khoảng 175°), dang ra khoảng 30°, đầu ngón tay đặt trên ngạch cửa gỗ; tay áo chuông rủ thẳng xuống.",
+      "Tay phải (bên trái ảnh) giơ lên, khuỷu gập khoảng 50°, bàn tay ngang tai chạm nhẹ búi tóc cạnh bông lan cài đầu; ngón tay mở mềm như đang nhón một lọn tóc; tay áo gập lại ở khuỷu."
+     ]
+    },
+    {
+     "part": "person",
+     "title": "Chân",
+     "items": [
+      "Hai đùi chéo về góc dưới trái dưới tà trước: gối trái (chân trên) nhấc cao, nằm ở khối vải phồng cạnh đầu trái cành lan trên đùi, cao hơn đường hông; gối phải (chân dưới) nằm sát mép ngạch cửa. Ống quần hồng lộ ở hai khe xẻ tà.",
+      "Bàn chân và cẳng chân nằm ngoài khung, gối và hông khuất dưới tà nên là khớp đoán. Ảnh này không tự chứng minh được vắt chéo; ghi vắt chéo chân trái lên chân phải là suy từ lớp đùi và từ ngồi 06 cùng buổi, cùng dáng.",
+      "Cành lan hồ điệp trắng nằm ngang qua đùi."
+     ]
+    },
+    {
+     "part": "person",
+     "title": "Điểm tựa và đường nét",
+     "items": [
+      "Sức nặng dồn lên mông và tay trái.",
+      "Tay phải giơ lên tạo một tam giác nhọn quanh đầu, đối lại với đường chéo dài của tay trụ xuống góc dưới phải."
+     ]
+    },
+    {
+     "part": "person",
+     "title": "Quần áo và tóc",
+     "items": [
+      "Áo dài lụa gấm xanh ngọc rất nhạt (#d4dac4), hoa văn chìm cùng màu (chỉ thấy khi có nắng); tay áo loe rộng kiểu tay chuông, dài phủ quá cổ tay.",
+      "Quần lụa hồng phấn (#e8a0a6), lộ ra ở chỗ xẻ tà khi ngồi.",
+      "Tóc nâu đen ánh nâu, uốn lọn, búi thấp lỏng sau gáy, thả vài lọn xoăn hai bên má; một bông lan hồ điệp trắng cài bên phải đầu (bên trái ảnh)."
+     ]
+    },
+    {
+     "part": "scene",
+     "title": "Bối cảnh",
+     "items": [
+      "Cùng ngạch cửa nhà cổ như ngồi 06, máy cận hơn nên nền chỉ còn vách gỗ nâu tối, lan can song tiện và cành khô nhòe.",
+      "Mép phải khung là cạnh cánh cửa gỗ."
+     ]
+    },
+    {
+     "part": "scene",
+     "title": "Chỗ ngồi để dựng lại",
+     "items": [
+      "Như ngồi 06: ngạch cửa gỗ cao khoảng 40–45 cm; tay trái chống lên ngạch cửa cách hông khoảng 40 cm."
+     ]
+    },
+    {
+     "part": "scene",
+     "title": "Ánh sáng",
+     "items": [
+      "Nắng chiều ấm từ phía trước bên trái, mềm trên mặt; nền phía sau tối nên người nổi hẳn lên."
+     ]
+    },
+    {
+     "part": "shot",
+     "title": "Cách chụp (Claude ước tính)",
+     "items": [
+      "Khung dọc 2:3, từ đầu xuống hông (ngạch cửa ở mép dưới).",
+      "Máy ngang tầm mắt mẫu (khoảng 1 m), cách khoảng 2,8 m.",
+      "Tele khoảng 105 mm, f/2, 1/250 s, ISO 400; nền nhòe mạnh."
+     ]
+    }
+   ],
+   "shot": {
+    "focal35": 105,
+    "aperture": 2,
+    "shutter": "1/250",
+    "iso": 400,
+    "camH": 1.0,
+    "distance": 2.8,
+    "pitch": 0,
+    "light": "nắng chiều ấm từ trước bên trái, khoảng 4500K",
+    "note": "Claude ước tính từ ảnh; file không còn EXIF (ảnh tải từ Facebook)"
+   },
+   "kps": [
+    [
+     0.477,
+     0.355,
+     2
+    ],
+    [
+     0.51,
+     0.336,
+     2
+    ],
+    [
+     0.438,
+     0.332,
+     2
+    ],
+    [
+     0.54,
+     0.35,
+     1
+    ],
+    [
+     0.364,
+     0.345,
+     1
+    ],
+    [
+     0.585,
+     0.49,
+     2
+    ],
+    [
+     0.294,
+     0.453,
+     2
+    ],
+    [
+     0.68,
+     0.66,
+     2
+    ],
+    [
+     0.102,
+     0.59,
+     2
+    ],
+    [
+     0.8,
+     0.84,
+     2
+    ],
+    [
+     0.208,
+     0.433,
+     2
+    ],
+    [
+     0.47,
+     0.815,
+     1
+    ],
+    [
+     0.33,
+     0.8,
+     1
+    ],
+    [
+     0.219,
+     0.765,
+     1
+    ],
+    [
+     0.237,
+     0.852,
+     1
+    ],
+    [
+     0.044,
+     1.099,
+     0
+    ],
+    [
+     0.111,
+     1.196,
+     0
+    ]
+   ],
+   "kpsBy": "claude; 18/12: hai gối theo khung bạn sửa trong tab (ảnh chụp màn hình 14.52.39); cổ chân kéo ngắn theo đúng hướng cũ cho ống chân dài khoảng 1,05 thân (phần trong khung không đổi)"
+  },
+  {
+   "sha1": "9841fcc5efbb4e6eb1c13918bbb7d0c78c6d75b6",
+   "name": "ngồi 08: áo dài xanh ngọc, cầm lan trên đùi, nghiêng người nhìn máy",
+   "status": "bạn gửi phân tích dạng JSON; Claude đối chiếu ảnh và ghi lại, chờ bạn duyệt; soát theo bộ 5 quy tắc (18/12)",
+   "at": "2026-12-18T09:45:00+07:00",
+   "pending": true,
+   "category": "ngoi",
+   "file": "hoc/ngoi/603870860_1880943319961653_1981515283259171079_n.jpg",
+   "series": "C · áo dài xanh ngọc nhà cổ (06, 07, 08)",
+   "fields": {
+    "posture": "ngồi trên bậc hoặc ghế",
+    "torso": "nghiêng sang phải",
+    "head": "nghiêng trái",
+    "facing": "chính diện",
+    "gaze": "nhìn máy",
+    "armL": "đặt lên vật bên cạnh",
+    "armR": "đặt lên gối hoặc đùi",
+    "legs": "bắt chéo",
+    "kind": "áo dài",
+    "sleeve": "dài",
+    "length": "chạm đất",
+    "neck": "cổ cao",
+    "pattern": "hoa",
+    "color1": "#d4dac4",
+    "color2": "#e8a0a6",
+    "headwear": "hoa cài",
+    "headwearColor": "#f4f1ea",
+    "hairColor": "#3a2a22",
+    "hairLength": "búi",
+    "extras": "cành lan hồ điệp trắng cầm trên đùi; bông lan trắng cài tóc bên phải đầu",
+    "seat": "bậc thềm, bậc cửa",
+    "seatH": "ngang gối",
+    "feet": "bậc hoặc nền thấp hơn",
+    "back": "không tựa",
+    "place": "trong nhà",
+    "behind": "cửa, cửa sổ",
+    "ground": "gạch",
+    "time": "chiều nắng vàng",
+    "light": "từ bên trái ảnh",
+    "bgColor": "#2a201b",
+    "sceneExtras": "ngạch cửa gỗ; nền sau tối: vách gỗ nâu, bậc đá nhòe, cột lan can",
+    "framing": "nửa người",
+    "orient": "dọc",
+    "camH": "ngang mắt mẫu",
+    "lens": "tele"
+   },
+   "notes": "Ngồi trên ngạch cửa gỗ, vắt chéo chân trái lên chân phải, chống tay trái duỗi thẳng lên ngạch cửa, tay phải đặt trên đùi trái giữ cành lan; mặt nhìn thẳng máy, đầu nghiêng nhẹ. Khung cắt ngang gối.",
+   "learned": [
+    {
+     "part": "person",
+     "title": "Trục thân và đầu",
+     "items": [
+      "Mặt nhìn thẳng ống kính, đầu nghiêng khoảng 10° về phía trái ảnh (về vai phải của mẫu), không cúi không ngẩng.",
+      "Thân ngả ra sau khoảng 5°, đổ về phía tay chống (phải ảnh); vai phải nhô cao, vai trái hạ."
+     ]
+    },
+    {
+     "part": "person",
+     "title": "Tay trụ và tay thả lỏng",
+     "items": [
+      "Tay trụ là tay trái (bên phải ảnh): duỗi gần thẳng (khoảng 175°), dang ra khoảng 30°, đầu ngón tay đặt trên ngạch cửa gỗ.",
+      "Tay phải (bên trái ảnh) thả lỏng, khuỷu gập khoảng 100°, bàn tay đặt trên mặt đùi trái gần gối, chạm cuống cành lan."
+     ]
+    },
+    {
+     "part": "person",
+     "title": "Chân",
+     "items": [
+      "Tà trước phủ một đùi chĩa về trái ảnh, gối ở mép trái ngay dưới bàn tay phải; qua khe xẻ tà trái thấy mặt trong ống quần hồng của chân dưới.",
+      "Bàn chân và cẳng chân nằm ngoài khung, gối và hông khuất dưới tà nên là khớp đoán. Ảnh này không tự chứng minh được vắt chéo; ghi vắt chéo chân trái lên chân phải là suy từ lớp đùi và từ ngồi 06 cùng buổi, cùng dáng."
+     ]
+    },
+    {
+     "part": "person",
+     "title": "Điểm tựa và đường nét",
+     "items": [
+      "Sức nặng dồn lên mông và tay trái.",
+      "Đùi trái và cành lan là một đường chéo xuống góc dưới trái, đối lại với tay trụ chéo xuống góc dưới phải; thân là trục đứng ở giữa."
+     ]
+    },
+    {
+     "part": "person",
+     "title": "Quần áo và tóc",
+     "items": [
+      "Áo dài lụa gấm xanh ngọc rất nhạt (#d4dac4), hoa văn chìm cùng màu (chỉ thấy khi có nắng); tay áo loe rộng kiểu tay chuông, dài phủ quá cổ tay.",
+      "Quần lụa hồng phấn (#e8a0a6), lộ ra ở chỗ xẻ tà khi ngồi.",
+      "Tóc nâu đen ánh nâu, uốn lọn, búi thấp lỏng sau gáy, thả vài lọn xoăn hai bên má; một bông lan hồ điệp trắng cài bên phải đầu (bên trái ảnh)."
+     ]
+    },
+    {
+     "part": "scene",
+     "title": "Bối cảnh",
+     "items": [
+      "Cùng ngạch cửa nhà cổ như ngồi 06; nền tối gồm vách gỗ nâu, bậc đá xám và cột lan can, nhòe mạnh."
+     ]
+    },
+    {
+     "part": "scene",
+     "title": "Chỗ ngồi để dựng lại",
+     "items": [
+      "Như ngồi 06. Tay chống cách hông khoảng 45 cm nên thân nghiêng khoảng 10°."
+     ]
+    },
+    {
+     "part": "scene",
+     "title": "Ánh sáng",
+     "items": [
+      "Nắng chiều ấm, mềm, từ phía trước bên trái; tóc có viền sáng, nền tối."
+     ]
+    },
+    {
+     "part": "shot",
+     "title": "Cách chụp (Claude ước tính)",
+     "items": [
+      "Khung dọc 2:3, từ đầu xuống hông, ngạch cửa chạy ngang mép dưới.",
+      "Máy ngang tầm mắt mẫu (khoảng 1 m), cách khoảng 2,8 m.",
+      "Tele khoảng 105 mm, f/2, 1/250 s, ISO 400."
+     ]
+    }
+   ],
+   "shot": {
+    "focal35": 105,
+    "aperture": 2,
+    "shutter": "1/250",
+    "iso": 400,
+    "camH": 1.0,
+    "distance": 2.8,
+    "pitch": 0,
+    "light": "nắng chiều ấm từ trước bên trái, khoảng 4500K",
+    "note": "Claude ước tính từ ảnh; file không còn EXIF (ảnh tải từ Facebook)"
+   },
+   "kps": [
+    [
+     0.443,
+     0.345,
+     2
+    ],
+    [
+     0.477,
+     0.317,
+     2
+    ],
+    [
+     0.415,
+     0.322,
+     2
+    ],
+    [
+     0.562,
+     0.328,
+     1
+    ],
+    [
+     0.393,
+     0.345,
+     1
+    ],
+    [
+     0.645,
+     0.49,
+     2
+    ],
+    [
+     0.333,
+     0.46,
+     2
+    ],
+    [
+     0.7,
+     0.67,
+     2
+    ],
+    [
+     0.234,
+     0.612,
+     2
+    ],
+    [
+     0.85,
+     0.87,
+     2
+    ],
+    [
+     0.192,
+     0.67,
+     2
+    ],
+    [
+     0.52,
+     0.82,
+     1
+    ],
+    [
+     0.36,
+     0.8,
+     1
+    ],
+    [
+     0.15,
+     0.795,
+     1
+    ],
+    [
+     0.26,
+     0.93,
+     1
+    ],
+    [
+     -0.05,
+     1.15,
+     0
+    ],
+    [
+     0.15,
+     1.25,
+     0
+    ]
+   ],
+   "kpsBy": "claude"
+  },
+  {
+   "sha1": "40c17a211722d1a5b04ea4935d496064a6e63ec3",
+   "name": "ngồi 09: váy kẻ nâu, ngoái nhìn máy trên ghế dài cạnh cửa sổ",
+   "status": "bạn đã xác nhận trong chat: bộ áo và chân váy; các ô khác chờ bạn duyệt",
+   "at": "2026-12-18T09:45:00+07:00",
+   "pending": true,
+   "category": "ngoi",
+   "file": "hoc/ngoi/605088826_1226827199554048_6642272060649075880_n.jpg",
+   "series": "D · váy kẻ nâu bên cửa sổ (09, 10, 11)",
+   "fields": {
+    "posture": "ngồi trên bậc hoặc ghế",
+    "torso": "xoay người",
+    "head": "thẳng",
+    "facing": "nghiêng 3/4 sang trái",
+    "gaze": "nhìn máy",
+    "armL": "đặt lên vật bên cạnh",
+    "armR": "đặt lên gối hoặc đùi",
+    "legs": "bắt chéo",
+    "kind": "áo + chân váy",
+    "sleeve": "lửng",
+    "length": "quá gối",
+    "neck": "cổ vuông",
+    "pattern": "kẻ",
+    "color1": "#7d6a55",
+    "color2": "#6e5a47",
+    "headwear": "không",
+    "hairColor": "#0d0b0a",
+    "hairLength": "dài",
+    "extras": "vòng cổ choker đen mảnh; tay áo gập gấu có cúc; móng sơn tối màu",
+    "seat": "sofa, giường",
+    "seatH": "ngang gối",
+    "feet": "trên sàn, nền dưới ghế",
+    "back": "chống tay ra sau",
+    "place": "trong nhà",
+    "behind": "cửa, cửa sổ",
+    "time": "nắng trưa",
+    "light": "từ bên phải ảnh",
+    "bgColor": "#dcc9a4",
+    "sceneExtras": "ghế dài kiểu chaise longue bọc vải màu kem, đầu ghế cong cao bên trái, chân gỗ nâu; cửa sổ kính lớn khung gỗ sơn trắng cũ, ngoài là ban công tường vàng, lan can trắng, rừng thông; rèm vải vàng nghệ buộc dây thừng có tua lớn",
+    "framing": "quá gối",
+    "orient": "ngang",
+    "camH": "ngang mắt mẫu",
+    "lens": "tiêu chuẩn"
+   },
+   "notes": "Ngồi cuối ghế dài kiểu chaise longue cạnh cửa sổ lớn, người quay về trái ảnh, ngoái đầu cười nhìn máy; tay phải đặt trên gối, tay trái chống lên mặt ghế phía sau.",
+   "learned": [
+    {
+     "part": "person",
+     "title": "Dáng người",
+     "items": [
+      "Thân quay 3/4 về phía trái ảnh, vai xoay lại phía máy; đầu ngoái về máy qua vai trái.",
+      "Mắt nhìn máy, cười mỉm, cằm hơi hạ."
+     ]
+    },
+    {
+     "part": "person",
+     "title": "Hai tay và chân",
+     "items": [
+      "Tay phải (bên trái ảnh) thả xuống, bàn tay đặt trên gối, ngón tay buông.",
+      "Tay trái (bên phải ảnh, phía gần máy) duỗi xuống ra sau, bàn tay chống lên mặt ghế.",
+      "Chân ngoài khung; theo ngồi 10, 11 cùng buổi là vắt chéo chân phải lên chân trái, gối hướng về trái ảnh."
+     ]
+    },
+    {
+     "part": "person",
+     "title": "Quần áo và tóc",
+     "items": [
+      "Bộ áo và chân váy riêng (bạn đã xác nhận), cùng vải kẻ caro nâu be (#7d6a55): áo cổ vuông, có chiết eo, vạt áo xòe nhẹ phủ ra ngoài cạp váy; tay lửng phồng vai, gấu tay gập có cúc.",
+      "Chân váy xòe cùng vải, dài quá gối.",
+      "Vòng cổ choker đen mảnh, móng sơn tối màu, tất cổ ngắn trắng gân.",
+      "Tóc đen tuyền thẳng dài quá eo, rẽ ngôi lệch, phủ một bên vai."
+     ]
+    },
+    {
+     "part": "scene",
+     "title": "Bối cảnh",
+     "items": [
+      "Phòng trong biệt thự cũ (giống Đà Lạt). Bên trái là ghế dài chaise longue bọc vải kem, đầu ghế cong vểnh cao, sau là tường trắng ngà và rèm vải vàng nghệ buộc dây thừng có tua lớn màu kem nâu.",
+      "Bên phải là cửa sổ kính lớn khung gỗ sơn trắng đã cũ, kính có vết ố; ngoài là ban công tường vàng, lan can trắng, rừng thông xanh nhòe."
+     ]
+    },
+    {
+     "part": "scene",
+     "title": "Chỗ ngồi để dựng lại",
+     "items": [
+      "Ghế dài cao khoảng 42 cm (ngang gối), mặt ghế rộng khoảng 60 cm, đặt dọc theo cửa sổ; mẫu ngồi ở đầu thấp gần cửa sổ.",
+      "Bàn chân đặt trên sàn trước ghế (sàn không thấy trong ảnh)."
+     ]
+    },
+    {
+     "part": "scene",
+     "title": "Ánh sáng",
+     "items": [
+      "Nắng ban ngày ngoài cửa sổ, trong phòng không bật đèn; ánh sáng vào từ cửa sổ bên phải ảnh, mặt sáng mềm, bên trái tối dần.",
+      "Tông ấm vàng nâu, phim cũ."
+     ]
+    },
+    {
+     "part": "shot",
+     "title": "Cách chụp (Claude ước tính)",
+     "items": [
+      "Khung ngang 16:9, mẫu lệch trái, cửa sổ chiếm nửa phải.",
+      "Máy ngang tầm mắt mẫu (khoảng 1,1 m), cách khoảng 2,2 m.",
+      "Khoảng 50 mm, f/2, 1/320 s, ISO 200."
+     ]
+    }
+   ],
+   "shot": {
+    "focal35": 50,
+    "aperture": 2,
+    "shutter": "1/320",
+    "iso": 200,
+    "camH": 1.1,
+    "distance": 2.2,
+    "pitch": 0,
+    "light": "sáng cửa sổ ban ngày từ bên phải, khoảng 5500K",
+    "note": "Claude ước tính từ ảnh; file không còn EXIF (ảnh tải từ Facebook)"
+   },
+   "kps": [
+    [
+     0.371,
+     0.295,
+     2
+    ],
+    [
+     0.4,
+     0.25,
+     2
+    ],
+    [
+     0.362,
+     0.245,
+     2
+    ],
+    [
+     0.444,
+     0.275,
+     1
+    ],
+    [
+     0.335,
+     0.27,
+     1
+    ],
+    [
+     0.464,
+     0.478,
+     2
+    ],
+    [
+     0.316,
+     0.455,
+     2
+    ],
+    [
+     0.519,
+     0.782,
+     2
+    ],
+    [
+     0.251,
+     0.715,
+     2
+    ],
+    [
+     0.594,
+     0.99,
+     2
+    ],
+    [
+     0.155,
+     0.85,
+     2
+    ],
+    [
+     0.42,
+     0.99,
+     1
+    ],
+    [
+     0.31,
+     0.97,
+     1
+    ],
+    [
+     0.17,
+     1.03,
+     0
+    ],
+    [
+     0.11,
+     0.95,
+     1
+    ],
+    [
+     0.08,
+     1.3,
+     0
+    ],
+    [
+     0.02,
+     1.25,
+     0
+    ]
+   ],
+   "kpsBy": "claude"
+  },
+  {
+   "sha1": "982b683c8c031b1d22be9544656f93a4961aac07",
+   "name": "ngồi 10: váy kẻ nâu, ngửa mặt nhắm mắt, ngược sáng cửa sổ",
+   "status": "bạn đã xác nhận trong chat: bộ áo và chân váy; các ô khác chờ bạn duyệt; soát theo bộ 5 quy tắc (18/12)",
+   "at": "2026-12-18T09:45:00+07:00",
+   "pending": true,
+   "category": "ngoi",
+   "file": "hoc/ngoi/605117087_1226827489554019_2866353260093890757_n.jpg",
+   "series": "D · váy kẻ nâu bên cửa sổ (09, 10, 11)",
+   "fields": {
+    "posture": "ngồi trên bậc hoặc ghế",
+    "torso": "ngả ra sau",
+    "head": "ngẩng",
+    "facing": "nghiêng hẳn",
+    "gaze": "nhắm mắt",
+    "armL": "đặt lên vật bên cạnh",
+    "legs": "bắt chéo",
+    "kind": "áo + chân váy",
+    "sleeve": "lửng",
+    "length": "quá gối",
+    "neck": "cổ vuông",
+    "pattern": "kẻ",
+    "color1": "#7d6a55",
+    "color2": "#6e5a47",
+    "headwear": "không",
+    "hairColor": "#0d0b0a",
+    "hairLength": "dài",
+    "extras": "móng sơn tối màu",
+    "seat": "sofa, giường",
+    "seatH": "ngang gối",
+    "feet": "trên sàn, nền dưới ghế",
+    "back": "chống tay ra sau",
+    "place": "trong nhà",
+    "behind": "cửa, cửa sổ",
+    "time": "nắng trưa",
+    "light": "sau lưng mẫu (ngược sáng)",
+    "bgColor": "#e6d8bd",
+    "sceneExtras": "đầu ghế dài chaise longue màu kem; cửa sổ kính lớn khung trắng ngay sau lưng; rèm vàng có tua ở mép trái",
+    "framing": "quá gối",
+    "orient": "ngang",
+    "camH": "ngang mắt mẫu",
+    "lens": "tiêu chuẩn"
+   },
+   "notes": "Ngồi ở đầu ghế dài, lưng quay về cửa sổ, người nghiêng hẳn sang trái ảnh, ngửa mặt nhắm mắt; tay trái chống ra sau lên mặt ghế. Ngược sáng, mặt chỉ có viền sáng.",
+   "learned": [
+    {
+     "part": "person",
+     "title": "Dáng người",
+     "items": [
+      "Người nghiêng hẳn về phía trái ảnh (thấy mặt nghiêng), thân ngả ra sau tựa vào tay chống.",
+      "Đầu ngửa lên khoảng 15°, mắt nhắm, tóc dài đổ hết ra sau lưng."
+     ]
+    },
+    {
+     "part": "person",
+     "title": "Hai tay và chân",
+     "items": [
+      "Tay trái (phía gần máy, bên phải ảnh) duỗi ra sau, bàn tay chống lên mép ghế.",
+      "Tay phải bị thân che (có thể đặt trên đùi).",
+      "Vắt chéo chân phải lên chân trái, gối hướng về trái ảnh: gối phải nằm trên, cẳng chân phải buông xuống phía gần máy, hơi đưa ra trước; chân trái trụ phía sau, cẳng chân thụt về dưới ghế. Đùi bị váy che, đọc từ cẳng chân lên."
+     ]
+    },
+    {
+     "part": "person",
+     "title": "Quần áo và tóc",
+     "items": [
+      "Bộ áo và chân váy riêng (bạn đã xác nhận), cùng vải kẻ caro nâu be (#7d6a55): áo cổ vuông, có chiết eo, vạt áo xòe nhẹ phủ ra ngoài cạp váy; tay lửng phồng vai, gấu tay gập có cúc.",
+      "Chân váy xòe cùng vải, dài quá gối.",
+      "Vòng cổ choker đen mảnh, móng sơn tối màu, tất cổ ngắn trắng gân.",
+      "Tóc đen tuyền thẳng dài quá eo, rẽ ngôi lệch, phủ một bên vai."
+     ]
+    },
+    {
+     "part": "scene",
+     "title": "Bối cảnh",
+     "items": [
+      "Cùng phòng ngồi 09: mẫu ngồi ở đầu ghế dài sát cửa sổ; khung cửa sổ trắng và lan can ban công ngay sau lưng, rừng thông ngoài kính."
+     ]
+    },
+    {
+     "part": "scene",
+     "title": "Chỗ ngồi để dựng lại",
+     "items": [
+      "Như ngồi 09; tay chống ra sau khoảng 35 cm nên thân ngả khoảng 15°."
+     ]
+    },
+    {
+     "part": "scene",
+     "title": "Ánh sáng",
+     "items": [
+      "Ngược sáng mạnh từ cửa sổ sau lưng: viền sáng trên mũi, môi và mép tóc; thân và váy gần như bóng đen.",
+      "Đo sáng theo vùng sáng ngoài cửa, chấp nhận người tối."
+     ]
+    },
+    {
+     "part": "shot",
+     "title": "Cách chụp (Claude ước tính)",
+     "items": [
+      "Khung ngang 16:9, mẫu ở giữa phải, mặt nghiêng in trên nền kính sáng.",
+      "Máy ngang tầm mắt mẫu (khoảng 1,1 m), cách khoảng 2,5 m.",
+      "Khoảng 50 mm, f/2, 1/400 s, ISO 200, có thể trừ sáng 1 stop."
+     ]
+    }
+   ],
+   "shot": {
+    "focal35": 50,
+    "aperture": 2,
+    "shutter": "1/400",
+    "iso": 200,
+    "camH": 1.1,
+    "distance": 2.5,
+    "pitch": 0,
+    "light": "ngược sáng cửa sổ, nắng ngoài trời, khoảng 5500K",
+    "note": "Claude ước tính từ ảnh; file không còn EXIF (ảnh tải từ Facebook)"
+   },
+   "kps": [
+    [
+     0.512,
+     0.197,
+     2
+    ],
+    [
+     0.523,
+     0.185,
+     2
+    ],
+    [
+     0.515,
+     0.183,
+     1
+    ],
+    [
+     0.55,
+     0.215,
+     1
+    ],
+    [
+     0.55,
+     0.21,
+     1
+    ],
+    [
+     0.575,
+     0.39,
+     1
+    ],
+    [
+     0.53,
+     0.35,
+     1
+    ],
+    [
+     0.603,
+     0.69,
+     2
+    ],
+    [
+     0.5,
+     0.58,
+     1
+    ],
+    [
+     0.652,
+     0.9,
+     2
+    ],
+    [
+     0.44,
+     0.72,
+     1
+    ],
+    [
+     0.54,
+     0.83,
+     1
+    ],
+    [
+     0.5,
+     0.8,
+     1
+    ],
+    [
+     0.31,
+     0.75,
+     1
+    ],
+    [
+     0.265,
+     0.715,
+     1
+    ],
+    [
+     0.36,
+     1.1,
+     0
+    ],
+    [
+     0.21,
+     1.1,
+     0
+    ]
+   ],
+   "kpsBy": "claude"
+  },
+  {
+   "sha1": "2173a4e928d5e56007a52eaecff26900126555cd",
+   "name": "ngồi 11: váy kẻ nâu, cúi mặt khép mắt, chống tay trên ghế dài",
+   "status": "bạn đã xác nhận trong chat: bộ áo và chân váy; các ô khác chờ bạn duyệt; soát theo bộ 5 quy tắc (18/12) · 18/12 rà quy tắc 6: cổ chân ra ngoài khung: trong khung chỉ thấy cổ tất trắng, mắt cá thấp hơn 10–15 cm",
+   "at": "2026-12-18T09:45:00+07:00",
+   "pending": true,
+   "category": "ngoi",
+   "file": "hoc/ngoi/605131409_1226827272887374_3852525313460843180_n.jpg",
+   "series": "D · váy kẻ nâu bên cửa sổ (09, 10, 11)",
+   "fields": {
+    "posture": "ngồi trên bậc hoặc ghế",
+    "torso": "ngả ra sau",
+    "head": "cúi",
+    "facing": "nghiêng 3/4 sang trái",
+    "gaze": "nhìn xuống",
+    "armL": "đặt lên vật bên cạnh",
+    "legs": "bắt chéo",
+    "kind": "áo + chân váy",
+    "sleeve": "lửng",
+    "length": "quá gối",
+    "neck": "cổ vuông",
+    "pattern": "kẻ",
+    "color1": "#7d6a55",
+    "color2": "#6e5a47",
+    "headwear": "không",
+    "hairColor": "#0d0b0a",
+    "hairLength": "dài",
+    "extras": "tất cổ ngắn trắng gân; móng sơn tối màu",
+    "seat": "sofa, giường",
+    "seatH": "ngang gối",
+    "feet": "trên sàn, nền dưới ghế",
+    "back": "chống tay ra sau",
+    "place": "trong nhà",
+    "behind": "cửa, cửa sổ",
+    "time": "nắng trưa",
+    "light": "sau lưng mẫu (ngược sáng)",
+    "bgColor": "#e6d8bd",
+    "sceneExtras": "ghế dài chaise longue màu kem chân gỗ; cửa sổ kính lớn khung trắng; rèm vàng nghệ buộc dây có tua",
+    "framing": "quá gối",
+    "orient": "ngang",
+    "camH": "ngang mắt mẫu",
+    "lens": "tiêu chuẩn"
+   },
+   "notes": "Rộng hơn ngồi 10: ngồi đầu ghế dài, vắt chân, tay trái chống ra sau, đầu cúi nghiêng về trái ảnh, mắt khép hờ.",
+   "learned": [
+    {
+     "part": "person",
+     "title": "Dáng người",
+     "items": [
+      "Thân quay 3/4 về trái ảnh, ngả nhẹ ra sau theo tay chống.",
+      "Đầu cúi và nghiêng về trái ảnh, mắt khép hờ nhìn xuống, nét mặt thư thái."
+     ]
+    },
+    {
+     "part": "person",
+     "title": "Hai tay và chân",
+     "items": [
+      "Tay trái (phía gần máy) duỗi ra sau, bàn tay chống lên mép ghế, ngón tay xòe.",
+      "Tay phải bị thân che.",
+      "Vắt chéo chân phải lên chân trái, gối hướng về trái ảnh: gối phải nằm trên, cẳng chân phải buông xuống phía gần máy, hơi đưa ra trước, tất trắng cổ ngắn ở chân phải (trong khung chỉ thấy cổ tất, mắt cá nằm dưới mép khung); chân trái trụ phía sau, cẳng chân thụt về dưới ghế. Đùi bị váy che, đọc từ cẳng chân lên."
+     ]
+    },
+    {
+     "part": "person",
+     "title": "Quần áo và tóc",
+     "items": [
+      "Bộ áo và chân váy riêng (bạn đã xác nhận), cùng vải kẻ caro nâu be (#7d6a55): áo cổ vuông, có chiết eo, vạt áo xòe nhẹ phủ ra ngoài cạp váy; tay lửng phồng vai, gấu tay gập có cúc.",
+      "Chân váy xòe cùng vải, dài quá gối.",
+      "Vòng cổ choker đen mảnh, móng sơn tối màu, tất cổ ngắn trắng gân.",
+      "Tóc đen tuyền thẳng dài quá eo, rẽ ngôi lệch, phủ một bên vai."
+     ]
+    },
+    {
+     "part": "scene",
+     "title": "Bối cảnh",
+     "items": [
+      "Cùng phòng ngồi 09: thấy trọn chiếc ghế dài chaise longue (đầu cong bên trái), rèm vàng có tua, cửa sổ hai cánh khung trắng và ban công."
+     ]
+    },
+    {
+     "part": "scene",
+     "title": "Chỗ ngồi để dựng lại",
+     "items": [
+      "Ghế dài cao khoảng 42 cm, dài khoảng 1,7 m; mẫu ngồi ở đầu thấp, sát mép cửa sổ."
+     ]
+    },
+    {
+     "part": "scene",
+     "title": "Ánh sáng",
+     "items": [
+      "Ngược sáng từ cửa sổ, nhưng có ánh hắt trong phòng nên vẫn thấy chi tiết váy; viền sáng trên mặt và tóc."
+     ]
+    },
+    {
+     "part": "shot",
+     "title": "Cách chụp (Claude ước tính)",
+     "items": [
+      "Khung ngang 16:9, mẫu giữa phải, ghế dài kéo từ trái vào.",
+      "Máy ngang tầm mắt mẫu (khoảng 1 m), cách khoảng 3,2 m.",
+      "Khoảng 50 mm, f/2, 1/400 s, ISO 200."
+     ]
+    }
+   ],
+   "shot": {
+    "focal35": 50,
+    "aperture": 2,
+    "shutter": "1/400",
+    "iso": 200,
+    "camH": 1.0,
+    "distance": 3.2,
+    "pitch": 0,
+    "light": "ngược sáng cửa sổ, khoảng 5500K",
+    "note": "Claude ước tính từ ảnh; file không còn EXIF (ảnh tải từ Facebook)"
+   },
+   "kps": [
+    [
+     0.506,
+     0.235,
+     2
+    ],
+    [
+     0.522,
+     0.2,
+     2
+    ],
+    [
+     0.512,
+     0.198,
+     1
+    ],
+    [
+     0.555,
+     0.225,
+     1
+    ],
+    [
+     0.55,
+     0.22,
+     1
+    ],
+    [
+     0.58,
+     0.4,
+     1
+    ],
+    [
+     0.53,
+     0.36,
+     1
+    ],
+    [
+     0.616,
+     0.641,
+     2
+    ],
+    [
+     0.5,
+     0.56,
+     1
+    ],
+    [
+     0.656,
+     0.87,
+     2
+    ],
+    [
+     0.46,
+     0.68,
+     1
+    ],
+    [
+     0.54,
+     0.8,
+     1
+    ],
+    [
+     0.49,
+     0.78,
+     1
+    ],
+    [
+     0.34,
+     0.755,
+     1
+    ],
+    [
+     0.3,
+     0.715,
+     1
+    ],
+    [
+     0.36,
+     1.12,
+     0
+    ],
+    [
+     0.315,
+     1.09,
+     0
+    ]
+   ],
+   "kpsBy": "claude; 18/12 quy tắc 6: cổ chân ra ngoài khung: trong khung chỉ thấy cổ tất trắng, mắt cá thấp hơn 10–15 cm"
+  },
+  {
+   "sha1": "c28de1ea79a34a2e9abf0a661be9bd94c7a9f925",
+   "name": "ngồi 12: áo dài gấm xanh ngọc, ngồi bệ tường cổ, tay đan trên đùi",
+   "status": "Claude đã đọc ảnh, chờ bạn duyệt trong tab này · 18/12 rà quy tắc 6: gối dời xuống-phải vào khối vải lồi, hai gối khép (cách ~12 cm), ống chân ~1,1 thân",
+   "at": "2026-12-18T09:45:00+07:00",
+   "pending": true,
+   "category": "ngoi",
+   "file": "hoc/ngoi/611201930_3288271498003866_6695263625217728568_n.jpg",
+   "series": "E · áo dài gấm xanh bệ tường (12)",
+   "fields": {
+    "posture": "ngồi trên bậc hoặc ghế",
+    "torso": "thẳng",
+    "head": "thẳng",
+    "facing": "chính diện",
+    "gaze": "nhìn máy",
+    "armL": "đặt lên gối hoặc đùi",
+    "armR": "đặt lên gối hoặc đùi",
+    "legs": "xếp sang một bên",
+    "kind": "áo dài",
+    "sleeve": "dài",
+    "length": "chạm đất",
+    "neck": "cổ cao",
+    "pattern": "hoa",
+    "color1": "#a9c3b9",
+    "color2": "#b4486e",
+    "headwear": "không",
+    "hairColor": "#141516",
+    "hairLength": "búi",
+    "extras": "nhẫn bạc; guốc quai đế gỗ nâu; bím tóc nhỏ vắt qua vai phải xuống ngực",
+    "seat": "bờ tường thấp",
+    "seatH": "ngang gối",
+    "feet": "trên sàn, nền dưới ghế",
+    "back": "không tựa",
+    "place": "ngoài trời",
+    "behind": "tường",
+    "ground": "cỏ",
+    "time": "chiều nắng vàng",
+    "light": "từ trước mặt mẫu",
+    "bgColor": "#6e7a78",
+    "sceneExtras": "bức tường cổ phong rêu xám xanh, nứt nẻ; trên đỉnh là mái ngói ống men xám; bệ đá thấp dọc chân tường làm chỗ ngồi; hai bụi cây hoa trắng nhỏ ôm hai bên; bãi cỏ phía trước; vạt sau áo dài trải dài trên bệ sang trái",
+    "framing": "toàn thân",
+    "orient": "dọc",
+    "camH": "ngang mắt mẫu",
+    "lens": "tele"
+   },
+   "notes": "Ngồi thẳng trên bệ đá thấp dưới chân bức tường cổ, hai tay đan đặt trên đùi, chân xếp nghiêng sang phải, nhìn máy mỉm cười. Áo dài gấm xanh ngọc ánh vàng, quần hồng sen.",
+   "learned": [
+    {
+     "part": "person",
+     "title": "Dáng người",
+     "items": [
+      "Ngồi thẳng lưng, vai và mặt chính diện máy, cằm hơi hạ.",
+      "Mắt nhìn máy, mỉm cười nhẹ."
+     ]
+    },
+    {
+     "part": "person",
+     "title": "Hai tay và chân",
+     "items": [
+      "Hai bàn tay úp chồng lên nhau đặt trên đùi trái, khuỷu tay khép sát thân.",
+      "Hai gối khép, chân xếp nghiêng về phía phải ảnh; hai bàn chân đi guốc đặt trên cỏ, lệch về bên phải.",
+      "Vạt sau áo dài trải dài trên mặt bệ sang trái ảnh."
+     ]
+    },
+    {
+     "part": "person",
+     "title": "Quần áo và tóc",
+     "items": [
+      "Áo dài lụa gấm xanh ngọc nhạt (#a9c3b9) dệt hoa văn lớn ánh vàng (#c8b26a); tay áo rộng, dài.",
+      "Quần lụa hồng sen (#b4486e), lộ ra ở đùi phải chỗ xẻ tà.",
+      "Guốc quai đế gỗ nâu, nhẫn bạc.",
+      "Tóc đen búi thấp sau gáy, mái chẻ ngôi giữa ôm má; một bím tóc nhỏ dài vắt qua vai phải xuống ngực."
+     ]
+    },
+    {
+     "part": "scene",
+     "title": "Bối cảnh",
+     "items": [
+      "Bức tường cổ cao khoảng 2,5 m, mặt gỗ hoặc đá phong rêu xám xanh, nứt nẻ; trên đỉnh là hàng mái ngói ống men xám, đầu ngói tròn.",
+      "Dọc chân tường là bệ đá thấp; hai bên khung là hai bụi cây lá xanh có hoa trắng nhỏ.",
+      "Phía trước là bãi cỏ."
+     ]
+    },
+    {
+     "part": "scene",
+     "title": "Chỗ ngồi để dựng lại",
+     "items": [
+      "Bệ đá cao khoảng 40 cm, sâu khoảng 40 cm, sát chân tường; mẫu ngồi ở mép ngoài, lưng cách tường khoảng 20 cm (không tựa).",
+      "Bàn chân đặt trên cỏ trước bệ."
+     ]
+    },
+    {
+     "part": "scene",
+     "title": "Ánh sáng",
+     "items": [
+      "Nắng chiều thấp lọt qua lá chiếu từ phía trước, đốm sáng ấm trên vạt áo; tường phía sau trong bóng râm.",
+      "Tông xanh ngọc, vàng ấm, tương phản vừa."
+     ]
+    },
+    {
+     "part": "shot",
+     "title": "Cách chụp (Claude ước tính)",
+     "items": [
+      "Khung dọc 2:3, toàn thân ở giữa; mái ngói ở mép trên, bụi cây ôm hai bên.",
+      "Máy ngang tầm mắt mẫu (khoảng 1 m), cách khoảng 4,5 m, hơi chúc.",
+      "Khoảng 70 mm, f/2.8, 1/320 s, ISO 200."
+     ]
+    }
+   ],
+   "shot": {
+    "focal35": 70,
+    "aperture": 2.8,
+    "shutter": "1/320",
+    "iso": 200,
+    "camH": 1.0,
+    "distance": 4.5,
+    "pitch": -2,
+    "light": "nắng chiều thấp lọt qua lá, khoảng 5000K",
+    "note": "Claude ước tính từ ảnh; file không còn EXIF (ảnh tải từ Facebook)"
+   },
+   "kps": [
+    [
+     0.535,
+     0.365,
+     2
+    ],
+    [
+     0.562,
+     0.35,
+     2
+    ],
+    [
+     0.505,
+     0.35,
+     2
+    ],
+    [
+     0.59,
+     0.358,
+     2
+    ],
+    [
+     0.467,
+     0.36,
+     2
+    ],
+    [
+     0.631,
+     0.467,
+     2
+    ],
+    [
+     0.408,
+     0.458,
+     2
+    ],
+    [
+     0.658,
+     0.577,
+     2
+    ],
+    [
+     0.402,
+     0.572,
+     2
+    ],
+    [
+     0.602,
+     0.638,
+     2
+    ],
+    [
+     0.509,
+     0.64,
+     2
+    ],
+    [
+     0.605,
+     0.677,
+     1
+    ],
+    [
+     0.452,
+     0.68,
+     1
+    ],
+    [
+     0.68,
+     0.79,
+     1
+    ],
+    [
+     0.595,
+     0.805,
+     1
+    ],
+    [
+     0.955,
+     0.94,
+     1
+    ],
+    [
+     0.885,
+     0.945,
+     1
+    ]
+   ],
+   "kpsBy": "claude; 18/12 quy tắc 6: gối dời xuống-phải vào khối vải lồi, hai gối khép (cách ~12 cm), ống chân ~1,1 thân"
+  },
+  {
+   "sha1": "cb5a262779fd03c558d2a55d53580e80504e0025",
+   "name": "ngồi 13: váy hai dây đỏ gạch, chống cằm trên khăn picnic",
+   "status": "Claude tự sửa khi chấm khung xương: tay chống cằm là tay phải; chờ bạn duyệt",
+   "at": "2026-12-18T09:45:00+07:00",
+   "pending": true,
+   "category": "ngoi",
+   "file": "hoc/ngoi/678424129_1998783441016498_2152631123620114739_n.jpg",
+   "series": "F · picnic cà chua (13, 14, 15)",
+   "fields": {
+    "posture": "ngồi bệt",
+    "torso": "cúi về trước",
+    "head": "cúi",
+    "facing": "nghiêng 3/4 sang trái",
+    "gaze": "nhìn xuống",
+    "armL": "đặt lên gối hoặc đùi",
+    "armR": "chống cằm",
+    "legs": "co gối",
+    "kind": "váy liền",
+    "sleeve": "không tay",
+    "length": "chạm đất",
+    "neck": "cổ vuông",
+    "pattern": "hoa",
+    "color1": "#8e2e1c",
+    "color2": "#eadfcc",
+    "headwear": "không",
+    "hairColor": "#2b1d16",
+    "hairLength": "dài",
+    "extras": "dây chuyền mặt nhỏ; vòng tay đen, vòng tay ngọc trắng; giày loafer da đen; mũ cói đan móc vành rộng và rổ tre đựng cà chua đặt cạnh",
+    "seat": "bãi cỏ",
+    "seatH": "sát đất",
+    "feet": "cùng mặt đất đang ngồi",
+    "back": "không tựa",
+    "place": "ngoài trời",
+    "behind": "cây cối",
+    "ground": "cỏ",
+    "time": "chiều nắng vàng",
+    "light": "sau lưng mẫu (ngược sáng)",
+    "bgColor": "#5f7a3a",
+    "sceneExtras": "khăn trải picnic vải trắng ngà có tua rua; rổ tre đan tròn đựng 4–5 quả cà chua đỏ; mũ cói vành rộng màu kem; cỏ dại và lá xanh phía sau; vài ngọn cỏ dài ở tiền cảnh",
+    "framing": "toàn thân",
+    "orient": "ngang",
+    "camH": "ngang mắt mẫu",
+    "lens": "tele"
+   },
+   "notes": "Ngồi bệt trên khăn picnic giữa bãi cỏ, co gối, tay phải chống cằm với khuỷu tì lên gối, tay trái duỗi chéo xuống cẳng chân; người quay về trái ảnh, nhìn xuống. Rổ cà chua và mũ cói đặt cạnh.",
+   "learned": [
+    {
+     "part": "person",
+     "title": "Dáng người",
+     "items": [
+      "Ngồi bệt, người quay 3/4 về trái ảnh, thân đổ về trước tựa khuỷu tay lên gối.",
+      "Đầu cúi nhẹ, nghiêng tựa vào bàn tay; mắt nhìn xuống về trái ảnh, môi hé."
+     ]
+    },
+    {
+     "part": "person",
+     "title": "Hai tay và chân",
+     "items": [
+      "Tay phải (phía xa máy, đeo vòng đen) gập, khuỷu tì lên gối, bàn tay đỡ má và cằm.",
+      "Tay trái (phía gần máy, đeo vòng ngọc trắng) duỗi chéo xuống qua trước gối, bàn tay buông gần cổ chân.",
+      "Hai gối co lên, chân hơi nghiêng về trái ảnh; giày loafer đen ở mép trái khung."
+     ]
+    },
+    {
+     "part": "person",
+     "title": "Quần áo và tóc",
+     "items": [
+      "Váy hai dây mảnh dáng suông dài, màu đỏ gạch (#8e2e1c) in họa tiết lá nhỏ trắng; mặc ngoài áo quây đen.",
+      "Váy lót nhiều tầng bèo vải trắng kem (#eadfcc) lộ ra dưới gấu và ở đường xếp tầng.",
+      "Dây chuyền mặt nhỏ, vòng tay đen và vòng tay ngọc trắng, giày loafer da đen.",
+      "Tóc nâu đen dài quá ngực, uốn sóng lớn, rẽ ngôi giữa, bồng ở chân tóc."
+     ]
+    },
+    {
+     "part": "scene",
+     "title": "Bối cảnh",
+     "items": [
+      "Bãi cỏ dại xanh um, lẫn lá to và cỏ cao phía sau; vài ngọn cỏ dài lấn ở tiền cảnh.",
+      "Mẫu ngồi trên khăn picnic vải trắng ngà có tua rua; trước mặt là rổ tre đan tròn đựng cà chua đỏ, bên phải là mũ cói đan móc vành rộng.",
+      "Góc trên phải có chữ ký nhiếp ảnh gia."
+     ]
+    },
+    {
+     "part": "scene",
+     "title": "Chỗ ngồi để dựng lại",
+     "items": [
+      "Ngồi thẳng trên khăn trải trên cỏ phẳng; khăn khoảng 1,5 × 1,5 m.",
+      "Rổ cà chua đường kính khoảng 35 cm đặt cách gối khoảng 40 cm; mũ đặt xa hơn bên phải."
+     ]
+    },
+    {
+     "part": "scene",
+     "title": "Ánh sáng",
+     "items": [
+      "Nắng chiều vàng chiếu từ sau bên phải: viền sáng trên tóc và vai, mảng nền phía sau có đốm nắng.",
+      "Mặt trong vùng sáng mềm do khăn trắng hắt lên. Tông vàng xanh ấm."
+     ]
+    },
+    {
+     "part": "shot",
+     "title": "Cách chụp (Claude ước tính)",
+     "items": [
+      "Khung ngang 3:2, mẫu ở một phần ba trái, khăn, rổ, mũ trải sang phải.",
+      "Máy ngồi thấp (khoảng 0,9 m), cách khoảng 4 m, chúc nhẹ.",
+      "Tele khoảng 85 mm, f/2, 1/640 s, ISO 100; tiền cảnh cỏ nhòe."
+     ]
+    }
+   ],
+   "shot": {
+    "focal35": 85,
+    "aperture": 2,
+    "shutter": "1/640",
+    "iso": 100,
+    "camH": 0.9,
+    "distance": 4,
+    "pitch": -5,
+    "light": "nắng chiều vàng ngược sáng từ sau bên phải, khoảng 4800K",
+    "note": "Claude ước tính từ ảnh; file không còn EXIF (ảnh tải từ Facebook)"
+   },
+   "kps": [
+    [
+     0.322,
+     0.262,
+     2
+    ],
+    [
+     0.345,
+     0.228,
+     2
+    ],
+    [
+     0.31,
+     0.236,
+     2
+    ],
+    [
+     0.386,
+     0.222,
+     1
+    ],
+    [
+     0.33,
+     0.23,
+     1
+    ],
+    [
+     0.476,
+     0.373,
+     2
+    ],
+    [
+     0.37,
+     0.355,
+     1
+    ],
+    [
+     0.363,
+     0.56,
+     2
+    ],
+    [
+     0.338,
+     0.528,
+     2
+    ],
+    [
+     0.272,
+     0.7,
+     2
+    ],
+    [
+     0.35,
+     0.405,
+     2
+    ],
+    [
+     0.52,
+     0.75,
+     1
+    ],
+    [
+     0.46,
+     0.72,
+     1
+    ],
+    [
+     0.36,
+     0.62,
+     1
+    ],
+    [
+     0.33,
+     0.585,
+     1
+    ],
+    [
+     0.193,
+     0.88,
+     1
+    ],
+    [
+     0.14,
+     0.82,
+     1
+    ]
+   ],
+   "kpsBy": "claude"
+  },
+  {
+   "sha1": "1a9350bcf7da0cba22987da0049155a8a9ae3247",
+   "name": "ngồi 14: váy hai dây đỏ gạch, ôm gối cười híp mắt",
+   "status": "Claude đã đọc ảnh, chờ bạn duyệt trong tab này · 18/12: đã đối chiếu nhận xét ảnh 14: khung giữ nguyên (cổ chân phải ở giày ngoài, cổ tay trái ở vòng ngọc, gối dưới tay là đoán); thêm mô tả chân song song · 18/12: gối theo khung bạn sửa (gối phải dưới tay đan, gối trái sát hông)",
+   "at": "2026-12-18T09:45:00+07:00",
+   "pending": true,
+   "category": "ngoi",
+   "file": "hoc/ngoi/678516331_1998783544349821_6981280269823767447_n.jpg",
+   "series": "F · picnic cà chua (13, 14, 15)",
+   "fields": {
+    "posture": "ngồi bệt",
+    "torso": "thẳng",
+    "head": "thẳng",
+    "facing": "chính diện",
+    "gaze": "nhắm mắt",
+    "armL": "đặt lên gối hoặc đùi",
+    "armR": "đặt lên gối hoặc đùi",
+    "legs": "co gối",
+    "kind": "váy liền",
+    "sleeve": "không tay",
+    "length": "chạm đất",
+    "neck": "cổ vuông",
+    "pattern": "hoa",
+    "color1": "#8e2e1c",
+    "color2": "#eadfcc",
+    "headwear": "không",
+    "hairColor": "#2b1d16",
+    "hairLength": "dài",
+    "extras": "dây chuyền mặt nhỏ; vòng tay đen, vòng tay ngọc trắng; giày loafer da đen; rổ tre cà chua bên cạnh",
+    "seat": "bãi cỏ",
+    "seatH": "sát đất",
+    "feet": "cùng mặt đất đang ngồi",
+    "back": "không tựa",
+    "place": "ngoài trời",
+    "behind": "cây cối",
+    "ground": "cỏ",
+    "time": "chiều nắng vàng",
+    "light": "sau lưng mẫu (ngược sáng)",
+    "bgColor": "#778e49",
+    "sceneExtras": "khăn picnic trắng có tua; rổ tre cà chua bên phải; quả cà chua lăn ở góc phải; cỏ xanh phía sau",
+    "framing": "toàn thân",
+    "orient": "dọc",
+    "camH": "ngang mắt mẫu",
+    "lens": "tele"
+   },
+   "notes": "Ngồi bệt trên khăn picnic, co gối, hai tay đan ôm cẳng chân, cười tươi híp mắt; đế giày chĩa vào máy ở tiền cảnh.",
+   "learned": [
+    {
+     "part": "person",
+     "title": "Dáng người",
+     "items": [
+      "Ngồi bệt chính diện máy, thân thẳng hơi nghiêng về phải ảnh.",
+      "Cười tươi lộ răng, mắt híp lại; đầu thẳng, tóc bay nhẹ."
+     ]
+    },
+    {
+     "part": "person",
+     "title": "Hai tay và chân",
+     "items": [
+      "Hai tay duỗi thẳng xuống trước, các ngón đan nhẹ vào nhau đặt trên đỉnh hai đầu gối; cổ tay phải đeo vòng dây đen, cổ tay trái đeo vòng ngọc trắng.",
+      "Hai gối co, chĩa về phía máy nên đùi và cẳng chân đều rất ngắn trong ảnh. Gối phải nằm ngay dưới hai bàn tay đan, cao hơn đường hông; gối trái lệch sang phải ảnh, sát hông và gần ngang hông, khuất dưới lớp váy. Hai cẳng chân đổ xuống về góc dưới trái tới hai chiếc giày ở tiền cảnh.",
+      "Hai chân khép song song cạnh nhau, không vắt chéo: chiếc giày ngoài cùng bên trái ảnh là chân phải, chiếc phía trong là chân trái; đế giày loafer đen ở tiền cảnh."
+     ]
+    },
+    {
+     "part": "person",
+     "title": "Quần áo và tóc",
+     "items": [
+      "Váy hai dây mảnh dáng suông dài, màu đỏ gạch (#8e2e1c) in họa tiết lá nhỏ trắng; mặc ngoài áo quây đen.",
+      "Váy lót nhiều tầng bèo vải trắng kem (#eadfcc) lộ ra dưới gấu và ở đường xếp tầng.",
+      "Dây chuyền mặt nhỏ, vòng tay đen và vòng tay ngọc trắng, giày loafer da đen.",
+      "Tóc nâu đen dài quá ngực, uốn sóng lớn, rẽ ngôi giữa, bồng ở chân tóc."
+     ]
+    },
+    {
+     "part": "scene",
+     "title": "Bối cảnh",
+     "items": [
+      "Cùng bãi cỏ và khăn picnic như ngồi 13; rổ tre cà chua đặt bên phải mẫu, một quả cà chua ở góc dưới phải."
+     ]
+    },
+    {
+     "part": "scene",
+     "title": "Chỗ ngồi để dựng lại",
+     "items": [
+      "Ngồi trên khăn trải cỏ phẳng; bàn chân đặt trên cỏ cách hông khoảng 50 cm, gối cao khoảng 45 cm."
+     ]
+    },
+    {
+     "part": "scene",
+     "title": "Ánh sáng",
+     "items": [
+      "Nắng chiều vàng từ sau lưng bên trái, viền sáng trên tóc; mặt sáng mềm nhờ khăn trắng hắt."
+     ]
+    },
+    {
+     "part": "shot",
+     "title": "Cách chụp (Claude ước tính)",
+     "items": [
+      "Khung dọc 2:3, toàn thân, đế giày ở tiền cảnh mép dưới.",
+      "Máy ngồi thấp (khoảng 0,8 m), cách khoảng 3,2 m.",
+      "Tele khoảng 85 mm, f/2, 1/640 s, ISO 100."
+     ]
+    }
+   ],
+   "shot": {
+    "focal35": 85,
+    "aperture": 2,
+    "shutter": "1/640",
+    "iso": 100,
+    "camH": 0.8,
+    "distance": 3.2,
+    "pitch": -5,
+    "light": "nắng chiều vàng ngược sáng, khoảng 4800K",
+    "note": "Claude ước tính từ ảnh; file không còn EXIF (ảnh tải từ Facebook)"
+   },
+   "kps": [
+    [
+     0.483,
+     0.272,
+     2
+    ],
+    [
+     0.522,
+     0.243,
+     2
+    ],
+    [
+     0.45,
+     0.247,
+     2
+    ],
+    [
+     0.592,
+     0.254,
+     1
+    ],
+    [
+     0.424,
+     0.265,
+     1
+    ],
+    [
+     0.666,
+     0.38,
+     2
+    ],
+    [
+     0.408,
+     0.385,
+     2
+    ],
+    [
+     0.516,
+     0.546,
+     2
+    ],
+    [
+     0.381,
+     0.542,
+     2
+    ],
+    [
+     0.39,
+     0.7,
+     2
+    ],
+    [
+     0.339,
+     0.683,
+     2
+    ],
+    [
+     0.62,
+     0.72,
+     1
+    ],
+    [
+     0.47,
+     0.71,
+     1
+    ],
+    [
+     0.465,
+     0.729,
+     1
+    ],
+    [
+     0.343,
+     0.7,
+     1
+    ],
+    [
+     0.27,
+     0.86,
+     1
+    ],
+    [
+     0.13,
+     0.85,
+     1
+    ]
+   ],
+   "kpsBy": "claude; 18/12: hai gối theo khung bạn sửa (ảnh chụp màn hình 15.33.13)"
+  },
+  {
+   "sha1": "7ae14d843d9f99eae49309edccc9e58314d3a41f",
+   "name": "ngồi 15: váy hai dây đỏ gạch, ngồi xổm bê rổ cà chua giữa cỏ",
+   "status": "bạn đã sửa trong chat: ngồi xổm, hai tay bê rổ cà chua; các ô khác chờ bạn duyệt · 18/12 rà quy tắc 6: gối đang nằm ở gấu váy đỏ, dời lên khối váy phồng dưới cẳng tay (ngồi xổm: gối cao hơn hông)",
+   "at": "2026-12-18T09:45:00+07:00",
+   "pending": true,
+   "category": "ngoi",
+   "file": "hoc/ngoi/679735866_1998783504349825_7742380738499511255_n.jpg",
+   "series": "F · picnic cà chua (13, 14, 15)",
+   "fields": {
+    "posture": "ngồi xổm",
+    "torso": "cúi về trước",
+    "head": "cúi",
+    "facing": "nghiêng 3/4 sang trái",
+    "gaze": "nhìn xuống",
+    "armL": "cầm đồ",
+    "armR": "cầm đồ",
+    "legs": "co gối",
+    "kind": "váy liền",
+    "sleeve": "không tay",
+    "length": "chạm đất",
+    "neck": "cổ vuông",
+    "pattern": "hoa",
+    "color1": "#8e2e1c",
+    "color2": "#eadfcc",
+    "headwear": "không",
+    "hairColor": "#2b1d16",
+    "hairLength": "dài",
+    "extras": "rổ tre đan tròn đựng cà chua đỏ nâng trên hai tay; dây chuyền mặt nhỏ; vòng tay ngọc trắng",
+    "seat": "không ngồi",
+    "feet": "cùng mặt đất đang ngồi",
+    "back": "không tựa",
+    "place": "ngoài trời",
+    "behind": "cây cối",
+    "ground": "cỏ",
+    "time": "chiều nắng vàng",
+    "light": "sau lưng mẫu (ngược sáng)",
+    "bgColor": "#758b54",
+    "sceneExtras": "cỏ cao và lá xanh vây quanh, tiền cảnh có lá cỏ nhòe; váy và bèo trắng trải rộng trên cỏ",
+    "framing": "toàn thân",
+    "orient": "dọc",
+    "camH": "cao hơn mắt mẫu",
+    "lens": "tele"
+   },
+   "notes": "Ngồi xổm giữa đám cỏ cao, váy và tầng bèo trắng xòe chạm cỏ, hai tay bê rổ cà chua ra phía trái ảnh, cúi nhìn rổ.",
+   "learned": [
+    {
+     "part": "person",
+     "title": "Dáng người",
+     "items": [
+      "Ngồi xổm (bạn đã xác nhận): hai gối gập hết cỡ, hông hạ thấp gần gót, hai gối nhô cao hơn hông, nằm dưới khối váy đỏ phồng ngay dưới cẳng tay bê rổ (gấu váy đỏ và tầng bèo trắng rủ từ gối xuống), không ngồi lên vật gì. Người quay 3/4 về trái ảnh, thân hơi đổ về trước để giữ thăng bằng.",
+      "Đầu cúi, mắt nhìn xuống rổ cà chua."
+     ]
+    },
+    {
+     "part": "person",
+     "title": "Hai tay và chân",
+     "items": [
+      "Hai tay bê rổ tre cà chua (bạn đã xác nhận), đưa ra trước về phía trái ảnh ở ngang ngực: một tay đỡ dưới đáy, tay kia giữ vành rổ.",
+      "Hai bàn chân đặt trên cỏ, bị váy phủ kín (không thấy gót chạm đất hay kiễng). Váy dài và tầng bèo trắng xòe ra, chạm cỏ quanh người."
+     ]
+    },
+    {
+     "part": "person",
+     "title": "Quần áo và tóc",
+     "items": [
+      "Váy hai dây mảnh dáng suông dài, màu đỏ gạch (#8e2e1c) in họa tiết lá nhỏ trắng; mặc ngoài áo quây đen.",
+      "Váy lót nhiều tầng bèo vải trắng kem (#eadfcc) lộ ra dưới gấu và ở đường xếp tầng.",
+      "Dây chuyền mặt nhỏ, vòng tay đen và vòng tay ngọc trắng, giày loafer da đen.",
+      "Tóc nâu đen dài quá ngực, uốn sóng lớn, rẽ ngôi giữa, bồng ở chân tóc."
+     ]
+    },
+    {
+     "part": "scene",
+     "title": "Bối cảnh",
+     "items": [
+      "Giữa đám cỏ dại cao và lá xanh, không thấy khăn picnic; tiền cảnh có lá cỏ dài nhòe."
+     ]
+    },
+    {
+     "part": "scene",
+     "title": "Chỗ ngồi để dựng lại",
+     "items": [
+      "Không có chỗ ngồi: mẫu ngồi xổm trên mặt cỏ phẳng, hông cách đất khoảng 20–25 cm, đỉnh đầu cao khoảng 0,9 m.",
+      "Váy phải được thả xòe chạm đất thành vòng quanh bàn chân. Rổ tre đường kính khoảng 35 cm nâng ngang ngực, cách thân khoảng 35 cm."
+     ]
+    },
+    {
+     "part": "scene",
+     "title": "Ánh sáng",
+     "items": [
+      "Nắng chiều từ sau lưng bên phải, viền sáng trên vai và tóc; nền cỏ có đốm nắng sáng."
+     ]
+    },
+    {
+     "part": "shot",
+     "title": "Cách chụp (Claude ước tính)",
+     "items": [
+      "Khung dọc 2:3, toàn thân ngồi, rổ cà chua ở một phần ba trái.",
+      "Máy cao hơn mắt mẫu một chút (khoảng 1,1 m), chúc xuống khoảng 10°, cách khoảng 3 m.",
+      "Tele khoảng 85 mm, f/2, 1/640 s, ISO 100."
+     ]
+    }
+   ],
+   "shot": {
+    "focal35": 85,
+    "aperture": 2,
+    "shutter": "1/640",
+    "iso": 100,
+    "camH": 1.1,
+    "distance": 3,
+    "pitch": -10,
+    "light": "nắng chiều vàng ngược sáng từ sau bên phải, khoảng 4800K",
+    "note": "Claude ước tính từ ảnh; file không còn EXIF (ảnh tải từ Facebook)"
+   },
+   "kps": [
+    [
+     0.42,
+     0.328,
+     2
+    ],
+    [
+     0.457,
+     0.297,
+     2
+    ],
+    [
+     0.402,
+     0.3,
+     2
+    ],
+    [
+     0.562,
+     0.292,
+     1
+    ],
+    [
+     0.38,
+     0.31,
+     1
+    ],
+    [
+     0.7,
+     0.455,
+     2
+    ],
+    [
+     0.505,
+     0.424,
+     1
+    ],
+    [
+     0.522,
+     0.657,
+     2
+    ],
+    [
+     0.33,
+     0.56,
+     1
+    ],
+    [
+     0.375,
+     0.645,
+     2
+    ],
+    [
+     0.085,
+     0.565,
+     1
+    ],
+    [
+     0.68,
+     0.8,
+     1
+    ],
+    [
+     0.56,
+     0.78,
+     1
+    ],
+    [
+     0.33,
+     0.675,
+     1
+    ],
+    [
+     0.29,
+     0.675,
+     1
+    ],
+    [
+     0.466,
+     0.978,
+     1
+    ],
+    [
+     0.426,
+     0.95,
+     1
+    ]
+   ],
+   "kpsBy": "claude; 18/12 quy tắc 6: gối đang nằm ở gấu váy đỏ, dời lên khối váy phồng dưới cẳng tay (ngồi xổm: gối cao hơn hông)"
+  },
+  {
+   "sha1": "c0bfa08d658643502d3972a2138885820b6eb70b",
+   "name": "ngồi 16: áo dài ren đỏ, chụm hai gối, ngồi cạnh lọ sen",
+   "status": "soát theo bộ 5 quy tắc của bạn (18/12): gối cũ nằm đè lên lá sen nên bỏ, dời về chỗ bàn tay phải; khuỷu trái sau bông sen đổi thành khớp đoán; khác mô tả trước của bạn (\"chân trái như trụ\"), chờ bạn xác nhận · 18/12: gối theo khung bạn sửa, chụm ở mép trái khung ngang tầm hông",
+   "at": "2026-12-18T09:45:00+07:00",
+   "pending": true,
+   "category": "ngoi",
+   "file": "hoc/ngoi/897775263_1905734847262117_8396258481116477361_n.jpg",
+   "series": "G · áo dài ren đỏ và sen trắng (16, 17)",
+   "fields": {
+    "posture": "ngồi bệt",
+    "torso": "thẳng",
+    "head": "thẳng",
+    "facing": "chính diện",
+    "gaze": "nhìn sang trái",
+    "armL": "đặt lên vật bên cạnh",
+    "armR": "đặt lên gối hoặc đùi",
+    "legs": "xếp sang một bên",
+    "kind": "áo dài",
+    "sleeve": "dài",
+    "length": "chạm đất",
+    "neck": "cổ cao",
+    "pattern": "ren",
+    "color1": "#9b2027",
+    "headwear": "không",
+    "hairColor": "#0e0d0e",
+    "hairLength": "dài",
+    "extras": "nơ voan đỏ buộc đuôi tóc; vòng cổ vàng hạt đỏ; khuy cài kiểu xưa; móng bạc ánh nhũ; lọ sơn mài đen vẽ vàng cắm sen trắng và lá sen đặt trước mặt",
+    "seat": "mặt đất",
+    "seatH": "sát đất",
+    "feet": "cùng mặt đất đang ngồi",
+    "back": "không tựa",
+    "place": "trong nhà",
+    "behind": "cửa, cửa sổ",
+    "ground": "gạch",
+    "time": "trời râm",
+    "light": "từ bên trái ảnh",
+    "bgColor": "#3a2a22",
+    "sceneExtras": "vách và cửa gỗ nâu tối phía sau; nền gạch đỏ nung; mép một tấm đan cói (chiếu, nia) bên trái; lọ sơn mài đen vẽ vàng cắm 4–5 bông sen trắng và lá sen ở tiền cảnh",
+    "framing": "quá gối",
+    "orient": "dọc",
+    "camH": "cao hơn mắt mẫu",
+    "lens": "tele"
+   },
+   "notes": "Ngồi thấp trên bục, hai chân gập khép gối xếp sang trái ảnh, tay trái duỗi chống lòng bàn tay xuống bục làm điểm tựa, tay phải úp lên trước hai gối; lọ sen trắng đặt ngay trước mặt che giữa khung; quay mặt nhìn sang trái ảnh.",
+   "learned": [
+    {
+     "part": "person",
+     "title": "Trục đầu và thân trên",
+     "items": [
+      "Thân thẳng, vai ngang, chính diện máy. Đầu quay khoảng 45° sang trái ảnh, mắt nhìn ra ngoài khung bên trái, môi khép."
+     ]
+    },
+    {
+     "part": "person",
+     "title": "Tay trụ và tay tự do",
+     "items": [
+      "Tay trụ là tay trái (bên phải ảnh): duỗi gần thẳng xuống, lòng bàn tay xòe úp trên mặt bục ngang hông, chịu lực. Khuỷu nằm sau bông sen nên là khớp đoán.",
+      "Tay phải (bên trái ảnh) thả lỏng, bàn tay úp lên phía trước hai gối, ngón tay rủ xuống."
+     ]
+    },
+    {
+     "part": "person",
+     "title": "Chân",
+     "items": [
+      "Ngồi thấp, hai chân gập khép gối xếp sang phía phải người (trái ảnh); chân trái nằm trên chân phải. Hai đùi nằm gần ngang, chạy từ hông sang mép trái khung; hai gối chụm sát mép trái ảnh, ngang tầm hông: gối phải xa hơn và cao hơn một chút, gối trái gần máy nên thấp hơn. Bàn tay phải úp trên hai đùi, trước gối.",
+      "Cẳng chân và bàn chân nằm ngoài khung bên trái: cẳng chân phải chạy gần ngang sang trái, cẳng chân trái đổ chéo xuống góc dưới trái (vị trí cổ chân là ước đoán). Bình gốm và lá sen che giữa khung nên hông là khớp đoán."
+     ]
+    },
+    {
+     "part": "person",
+     "title": "Điểm tựa và đường nét",
+     "items": [
+      "Sức nặng dồn lên mông và bàn tay trái; người hơi đổ về phía tay trụ.",
+      "Hình khối: tay trụ thành đường chéo dài xuống góc dưới phải, đối lại với khối chân và vạt áo dồn về góc dưới trái; đầu quay ngược về trái."
+     ]
+    },
+    {
+     "part": "person",
+     "title": "Quần áo và tóc",
+     "items": [
+      "Áo dài ren đỏ đô (#9b2027) xuyên thấu, thêu hoa văn mây hoa; tay áo rộng và dài; mặc lồng lớp lót đỏ.",
+      "Vòng cổ vàng có hạt đỏ, khuy cài kiểu xưa trên ngực; móng tay sơn bạc ánh nhũ.",
+      "Tóc đen, mái bằng dày (kiểu hime), tết một bím to dài tới eo, buộc nơ voan đỏ lớn ở gáy; bím vắt qua vai trái xuống trước."
+     ]
+    },
+    {
+     "part": "scene",
+     "title": "Bối cảnh",
+     "items": [
+      "Gian nhà cổ: phía sau là vách và cửa gỗ nâu tối, nền gạch đỏ nung chạy ra sau (có thể là hiên trong bóng mái).",
+      "Bên trái thấp có mép một tấm đan cói (chiếu hoặc nia).",
+      "Tiền cảnh là lọ sơn mài đen vẽ vàng, cắm 4–5 bông sen trắng (có bông nở, có búp) và vài lá sen xanh tròn."
+     ]
+    },
+    {
+     "part": "scene",
+     "title": "Chỗ ngồi để dựng lại",
+     "items": [
+      "Hông ngồi trên nền (có thể trên chiếu cói), gối trái cao khoảng 45 cm; Claude đoán, bạn chưa xác nhận là nền hay bục thấp.",
+      "Lọ sen cao khoảng 30 cm đặt ngay trước gối, hoa cao tới ngực."
+     ]
+    },
+    {
+     "part": "scene",
+     "title": "Ánh sáng",
+     "items": [
+      "Sáng ban ngày mềm từ cửa phía trái ảnh, hướng mẫu đang nhìn; nửa mặt phải tối nhẹ.",
+      "Nền tối, tông đỏ trầm, ấm."
+     ]
+    },
+    {
+     "part": "shot",
+     "title": "Cách chụp (Claude ước tính)",
+     "items": [
+      "Khung dọc 2:3, từ đầu xuống nền; lọ sen che giữa thân dưới.",
+      "Máy cao hơn mắt mẫu (khoảng 1,2 m), chúc xuống khoảng 12°, cách khoảng 2,2 m.",
+      "Tele khoảng 85 mm, f/1.8, 1/200 s, ISO 400."
+     ]
+    }
+   ],
+   "shot": {
+    "focal35": 85,
+    "aperture": 1.8,
+    "shutter": "1/200",
+    "iso": 400,
+    "camH": 1.2,
+    "distance": 2.2,
+    "pitch": -12,
+    "light": "sáng cửa ban ngày từ trái, mềm, khoảng 5200K",
+    "note": "Claude ước tính từ ảnh; file không còn EXIF (ảnh tải từ Facebook)"
+   },
+   "kps": [
+    [
+     0.236,
+     0.264,
+     2
+    ],
+    [
+     0.285,
+     0.228,
+     2
+    ],
+    [
+     0.226,
+     0.234,
+     2
+    ],
+    [
+     0.425,
+     0.22,
+     2
+    ],
+    [
+     0.17,
+     0.24,
+     1
+    ],
+    [
+     0.62,
+     0.385,
+     2
+    ],
+    [
+     0.18,
+     0.375,
+     2
+    ],
+    [
+     0.71,
+     0.67,
+     1
+    ],
+    [
+     0.156,
+     0.61,
+     2
+    ],
+    [
+     0.77,
+     0.915,
+     2
+    ],
+    [
+     0.26,
+     0.765,
+     2
+    ],
+    [
+     0.56,
+     0.87,
+     1
+    ],
+    [
+     0.33,
+     0.86,
+     1
+    ],
+    [
+     0.109,
+     0.861,
+     1
+    ],
+    [
+     0.025,
+     0.824,
+     1
+    ],
+    [
+     -0.127,
+     1.162,
+     0
+    ],
+    [
+     -0.412,
+     0.86,
+     0
+    ]
+   ],
+   "kpsBy": "claude; 18/12: hai gối theo khung bạn sửa (ảnh chụp màn hình 14.56.28); cổ chân bị kẹt ở mép ảnh nên mình đặt ra ngoài khung theo hướng nét bạn vẽ, chờ bạn kéo lại"
+  },
+  {
+   "sha1": "d04c35543ec42850637074a4328d576d3fd5e4f2",
+   "name": "ngồi 17: áo dài ren đỏ, ngồi xổm nhón chân, tay chạm môi, cửa gỗ cũ",
+   "status": "bạn gửi phân tích dạng JSON; Claude đối chiếu ảnh và ghi lại (sửa tay trái thành buông, gối khép), chờ bạn duyệt",
+   "at": "2026-12-18T09:45:00+07:00",
+   "pending": true,
+   "category": "ngoi",
+   "file": "hoc/ngoi/899954301_1905735203928748_2544297674254148431_n.jpg",
+   "series": "G · áo dài ren đỏ và sen trắng (16, 17)",
+   "fields": {
+    "posture": "ngồi xổm",
+    "torso": "cúi về trước",
+    "head": "thẳng",
+    "facing": "nghiêng 3/4 sang trái",
+    "gaze": "nhìn máy",
+    "armL": "buông xuôi",
+    "armR": "chống cằm",
+    "legs": "co gối",
+    "kind": "áo dài",
+    "sleeve": "dài",
+    "length": "chạm đất",
+    "neck": "cổ cao",
+    "pattern": "ren",
+    "color1": "#9b2027",
+    "headwear": "không",
+    "hairColor": "#0e0d0e",
+    "hairLength": "dài",
+    "extras": "nơ voan đỏ buộc tóc; vòng cổ vàng hạt đỏ; móng bạc ánh nhũ; lọ sơn mài đen cắm sen trắng đặt bên phải mẫu",
+    "seat": "không ngồi",
+    "feet": "cùng mặt đất đang ngồi",
+    "back": "không tựa",
+    "place": "trong nhà",
+    "behind": "cửa, cửa sổ",
+    "ground": "gạch",
+    "time": "trời râm",
+    "light": "từ bên trái ảnh",
+    "bgColor": "#6f6a5f",
+    "sceneExtras": "cửa gỗ cũ bạc màu xám có ô pa-nô phía sau; lọ sơn mài đen vẽ vàng cắm sen trắng và lá sen bên trái ảnh; nền gạch",
+    "framing": "quá gối",
+    "orient": "dọc",
+    "camH": "ngang mắt mẫu",
+    "lens": "tele"
+   },
+   "notes": "Ngồi xổm nhón chân khép chặt hai gối trước cánh cửa gỗ cũ, mông tì lên gót đang kiễng; khuỷu phải tì lên gối, ngón tay chạm cằm; tay trái buông thả sau hông xuống cạnh bắp chân; nhìn thẳng máy; lọ sen trắng bên trái ảnh. Cùng bộ với ngồi 16.",
+   "learned": [
+    {
+     "part": "person",
+     "title": "Trục thân và đầu",
+     "items": [
+      "Người quay 3/4 về trái ảnh, thân đổ nhẹ về trước khoảng 10–15° về phía hai gối.",
+      "Mặt xoay nhẹ khoảng 10° về trái ảnh, không cúi không ngẩng, mắt nhìn thẳng máy, ánh nhìn sắc."
+     ]
+    },
+    {
+     "part": "person",
+     "title": "Tay chống cằm và tay buông",
+     "items": [
+      "Tay phải (bên trái ảnh): khuỷu tì lên gối phải, cẳng tay dựng gần thẳng đứng (khuỷu gập khoảng 45°), ngón trỏ và ngón cái chạm nhẹ cằm, sát môi dưới.",
+      "Tay trái (bên phải ảnh) buông thả sau hông, khuỷu gần thẳng (khoảng 160°), bàn tay chúc xuống cạnh bắp chân, gần nền."
+     ]
+    },
+    {
+     "part": "person",
+     "title": "Chân",
+     "items": [
+      "Ngồi xổm khép chặt: hai gối chạm nhau, cùng chĩa về trái ảnh ngay dưới khuỷu phải; gối gập hết cỡ.",
+      "Kiễng gót, chỉ mũi bàn chân chạm nền; mông tì thẳng lên hai gót đang nhấc. Gót trái lộ ra dưới gấu áo ở góc dưới phải.",
+      "Áo ren phủ kín bắp chân và bàn chân, nên gối và cổ chân là khớp đoán. Dấu hiệu gối khép là tà áo chỉ tạo một khối tròn duy nhất ở trái ảnh, không có khối gối thứ hai bên phải."
+     ]
+    },
+    {
+     "part": "person",
+     "title": "Điểm tựa và đường nét",
+     "items": [
+      "Sức nặng dồn lên mũi hai bàn chân; khuỷu phải tì lên gối giữ thăng bằng phần thân trên.",
+      "Hình khối: hai đùi khép thành một khối tròn gọn ở trái ảnh; tay phải dựng đứng tạo trục từ gối lên cằm; tay trái buông thành đường chéo dài xuống góc dưới phải."
+     ]
+    },
+    {
+     "part": "person",
+     "title": "Quần áo và tóc",
+     "items": [
+      "Áo dài ren đỏ đô (#9b2027) xuyên thấu, thêu hoa văn mây hoa; tay áo rộng và dài; mặc lồng lớp lót đỏ.",
+      "Vòng cổ vàng có hạt đỏ, khuy cài kiểu xưa trên ngực; móng tay sơn bạc ánh nhũ.",
+      "Tóc đen, mái bằng dày (kiểu hime), tết một bím to dài tới eo, buộc nơ voan đỏ lớn ở gáy; bím vắt qua vai trái xuống trước."
+     ]
+    },
+    {
+     "part": "scene",
+     "title": "Bối cảnh",
+     "items": [
+      "Sau lưng là cánh cửa gỗ cũ bạc màu xám, có ô pa-nô viền cong, vân gỗ nứt.",
+      "Bên trái ảnh là lọ sơn mài đen vẽ vàng đặt trên kệ hoặc bục, cắm sen trắng và lá sen. Góc dưới trái thấy nền gạch hoa."
+     ]
+    },
+    {
+     "part": "scene",
+     "title": "Chỗ ngồi để dựng lại",
+     "items": [
+      "Không có chỗ ngồi: mẫu ngồi xổm nhón chân trên nền, gót cách nền khoảng 8–10 cm, hông sát gót (cách nền khoảng 25–30 cm), đỉnh đầu cao khoảng 1 m.",
+      "Lưng cách cửa khoảng 30 cm (không tựa); lọ sen đặt bên phải mẫu, hoa cao ngang vai."
+     ]
+    },
+    {
+     "part": "scene",
+     "title": "Ánh sáng",
+     "items": [
+      "Sáng ban ngày mềm từ phía trái ảnh; mặt sáng đều, bên phải tối nhẹ.",
+      "Tông đỏ trầm trên nền xám gỗ cũ."
+     ]
+    },
+    {
+     "part": "shot",
+     "title": "Cách chụp (Claude ước tính)",
+     "items": [
+      "Khung dọc 2:3, từ đầu xuống gối; mặt ở một phần ba trên.",
+      "Máy ngang tầm mắt mẫu (khoảng 0,9 m), chúc nhẹ, cách khoảng 2,2 m.",
+      "Tele khoảng 85 mm, f/2, 1/200 s, ISO 400."
+     ]
+    }
+   ],
+   "shot": {
+    "focal35": 85,
+    "aperture": 2,
+    "shutter": "1/200",
+    "iso": 400,
+    "camH": 0.9,
+    "distance": 2.2,
+    "pitch": -5,
+    "light": "sáng ban ngày mềm từ trái, khoảng 5200K",
+    "note": "Claude ước tính từ ảnh; file không còn EXIF (ảnh tải từ Facebook)"
+   },
+   "kps": [
+    [
+     0.387,
+     0.283,
+     2
+    ],
+    [
+     0.455,
+     0.252,
+     2
+    ],
+    [
+     0.366,
+     0.245,
+     2
+    ],
+    [
+     0.547,
+     0.275,
+     1
+    ],
+    [
+     0.345,
+     0.26,
+     1
+    ],
+    [
+     0.665,
+     0.395,
+     2
+    ],
+    [
+     0.3,
+     0.42,
+     2
+    ],
+    [
+     0.847,
+     0.587,
+     2
+    ],
+    [
+     0.36,
+     0.6,
+     1
+    ],
+    [
+     0.937,
+     0.868,
+     2
+    ],
+    [
+     0.355,
+     0.43,
+     2
+    ],
+    [
+     0.66,
+     0.84,
+     1
+    ],
+    [
+     0.5,
+     0.82,
+     1
+    ],
+    [
+     0.42,
+     0.71,
+     1
+    ],
+    [
+     0.37,
+     0.68,
+     1
+    ],
+    [
+     0.76,
+     0.93,
+     1
+    ],
+    [
+     0.58,
+     0.96,
+     1
+    ]
+   ],
+   "kpsBy": "claude"
+  },
+  {
+   "sha1": "38d64232f3a0550c8b5e524c8f8f30eaf3127b54",
+   "name": "ngồi 18: áo dài hồng, mấn hồng, chống cằm trên bậc đá cạnh giỏ ly",
+   "status": "Claude đã đọc ảnh, chờ bạn duyệt trong tab này · 18/12: khung theo bạn sửa: hai gối chụm trước bụng, khuỷu trái tì trên gối, tay phải vắt ngang lòng",
+   "at": "2026-12-18T09:45:00+07:00",
+   "pending": true,
+   "category": "ngoi",
+   "file": "hoc/ngoi/936153865_3934805976670130_158442303652123493_n.jpg",
+   "series": "H · áo dài hồng bậc đá (cùng bộ ảnh 2)",
+   "fields": {
+    "posture": "ngồi trên bậc hoặc ghế",
+    "torso": "cúi về trước",
+    "head": "thẳng",
+    "facing": "nghiêng 3/4 sang trái",
+    "gaze": "nhìn máy",
+    "armL": "chống cằm",
+    "armR": "đặt lên gối hoặc đùi",
+    "legs": "co gối",
+    "kind": "áo dài",
+    "sleeve": "dài",
+    "length": "chạm đất",
+    "neck": "cổ cao",
+    "pattern": "hoa",
+    "color1": "#f1a9bf",
+    "headwear": "khăn vấn, mấn (vòng khăn tròn)",
+    "headwearColor": "#c5a3cc",
+    "hairColor": "#1a1513",
+    "hairLength": "búi",
+    "extras": "vòng tay ngọc bích xanh; nhẫn ngọc xanh to; bông tai; giỏ tre cao cắm hoa ly hồng đặt trên bậc bên cạnh",
+    "seat": "bậc thang",
+    "seatH": "ngang gối",
+    "feet": "bậc hoặc nền thấp hơn",
+    "back": "không tựa",
+    "place": "ngoài trời",
+    "behind": "tường",
+    "ground": "đá, xi măng",
+    "time": "chiều nắng vàng",
+    "light": "từ trước mặt mẫu",
+    "bgColor": "#b9ad94",
+    "sceneExtras": "bậc đá granite xám đi lên về phía phải ảnh; tường đá rửa màu be phía sau có bóng lá loang lổ; giỏ tre đan cao cắm hoa ly hồng trên bậc cạnh mẫu; rêu và cây con ở khe bậc trên",
+    "framing": "quá gối",
+    "orient": "dọc",
+    "camH": "ngang mắt mẫu",
+    "lens": "tele"
+   },
+   "notes": "Cùng bộ với ảnh 2: ngồi trên bậc đá, hai gối chụm trước bụng, chân duỗi xuống các bậc dưới về trái ảnh; tay trái chống cằm với khuỷu tì trên gối, tay phải vắt ngang lòng; nhìn thẳng máy; giỏ hoa ly hồng bên phải.",
+   "learned": [
+    {
+     "part": "person",
+     "title": "Dáng người",
+     "items": [
+      "Ngồi trên bậc đá, người quay 3/4 về trái ảnh, thân đổ về trước tì lên gối.",
+      "Đầu thẳng, cằm đặt trên mu bàn tay, mắt nhìn thẳng máy, môi khép."
+     ]
+    },
+    {
+     "part": "person",
+     "title": "Hai tay và chân",
+     "items": [
+      "Tay trái (bên phải ảnh) gập hẳn: cẳng tay dựng chéo từ khuỷu lên cằm, khuỷu tì xuống ngay trên hai gối ở giữa người, mu bàn tay đỡ cằm; đeo vòng ngọc bích xanh.",
+      "Tay phải (bên trái ảnh) buông từ vai xuống, khuỷu sát sườn, cẳng tay vắt ngang qua lòng sang phải ảnh, bàn tay thả rủ xuống cạnh đùi trái; đeo nhẫn ngọc xanh to.",
+      "Hai gối chụm lại trước bụng, ngay dưới khuỷu tay trái và gần ngang hông: đùi chĩa về phía máy nên rất ngắn trong ảnh, gối trái cao hơn gối phải một chút. Hai cẳng chân cùng duỗi xuống các bậc dưới về góc dưới trái ảnh, bàn chân ra ngoài khung; tà áo trải xuống bậc."
+     ]
+    },
+    {
+     "part": "person",
+     "title": "Quần áo và tóc",
+     "items": [
+      "Áo dài satin hồng (#f1a9bf) ánh bóng, họa tiết hoa vàng trắng nhạt; cổ cao, tay dài; trước ngực có lớp lót ren hồng.",
+      "Mấn (vòng khăn tròn) màu hồng tím nhạt (#c5a3cc) đội lệch về sau.",
+      "Tóc đen búi gọn sau gáy dưới mấn, mái chẻ ngôi giữa vén hai bên."
+     ]
+    },
+    {
+     "part": "scene",
+     "title": "Bối cảnh",
+     "items": [
+      "Cùng cầu thang đá như ảnh 2: bậc đá granite xám đi lên về phía phải ảnh, tường đá rửa màu be phía sau có bóng lá loang lổ.",
+      "Bên phải mẫu là giỏ tre đan cao miệng rộng cắm hoa ly hồng (lily) và lá xanh, đặt trên bậc cao hơn một bậc.",
+      "Khe bậc trên có rêu và cây con."
+     ]
+    },
+    {
+     "part": "scene",
+     "title": "Chỗ ngồi để dựng lại",
+     "items": [
+      "Bậc đá cao khoảng 18 cm, sâu khoảng 35 cm; mẫu ngồi trên một bậc, bàn chân trái đặt bậc ngay dưới (gối co cao), chân phải duỗi xuống hai bậc thấp hơn.",
+      "Giỏ hoa cao khoảng 45 cm đặt sát hông trái."
+     ]
+    },
+    {
+     "part": "scene",
+     "title": "Ánh sáng",
+     "items": [
+      "Nắng chiều xuyên qua lá: bóng lá loang lổ trên tường; mẫu ở vùng sáng mềm, mặt sáng đều từ phía trước.",
+      "Tông hồng ấm, da sáng hồng."
+     ]
+    },
+    {
+     "part": "shot",
+     "title": "Cách chụp (Claude ước tính)",
+     "items": [
+      "Khung dọc 2:3, từ đầu xuống quá gối; giỏ ly ở mép phải, chữ ký tiệm ở góc dưới phải.",
+      "Máy ngang tầm mắt mẫu, hơi cao (khoảng 1,1 m), chúc nhẹ, cách khoảng 2,8 m.",
+      "Khoảng 70 mm, f/2.8, 1/400 s, ISO 100."
+     ]
+    }
+   ],
+   "shot": {
+    "focal35": 70,
+    "aperture": 2.8,
+    "shutter": "1/400",
+    "iso": 100,
+    "camH": 1.1,
+    "distance": 2.8,
+    "pitch": -5,
+    "light": "nắng chiều xuyên lá, mẫu trong vùng sáng mềm, khoảng 5000K",
+    "note": "Claude ước tính từ ảnh; file không còn EXIF (ảnh tải từ Facebook)"
+   },
+   "kps": [
+    [
+     0.462,
+     0.258,
+     2
+    ],
+    [
+     0.49,
+     0.227,
+     2
+    ],
+    [
+     0.412,
+     0.238,
+     2
+    ],
+    [
+     0.549,
+     0.226,
+     2
+    ],
+    [
+     0.375,
+     0.253,
+     2
+    ],
+    [
+     0.633,
+     0.342,
+     2
+    ],
+    [
+     0.312,
+     0.34,
+     2
+    ],
+    [
+     0.498,
+     0.567,
+     2
+    ],
+    [
+     0.33,
+     0.552,
+     2
+    ],
+    [
+     0.566,
+     0.389,
+     2
+    ],
+    [
+     0.538,
+     0.6,
+     2
+    ],
+    [
+     0.565,
+     0.596,
+     1
+    ],
+    [
+     0.375,
+     0.587,
+     1
+    ],
+    [
+     0.413,
+     0.61,
+     1
+    ],
+    [
+     0.407,
+     0.631,
+     1
+    ],
+    [
+     -0.053,
+     1.05,
+     0
+    ],
+    [
+     0.28,
+     1.02,
+     0
+    ]
+   ],
+   "kpsBy": "claude; 18/12: tay, hông, gối theo khung bạn sửa (ảnh chụp màn hình 15.31.57); cổ chân trái bị kẹt ở góc ảnh nên mình đặt ra ngoài khung theo hướng nét bạn vẽ"
   }
  ]
 }
