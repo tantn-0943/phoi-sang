@@ -39,12 +39,15 @@ export function settingsFor(dev, style, base) {
 // so the path leads into the frame and the verge plants stay out of it
 export function walkAngle() { return (Math.random() < 0.5 ? -1 : 1) * (0.12 + Math.random() * 0.45); }
 
-// Keep the best frames but avoid near-duplicates (same style and pose) while there are alternatives.
-export function pickBest(list, keep) {
+// Keep the best frames but not near-duplicates (same style, pose and lens): those only top the set up to the
+// minimum, since five copies of one close-up read as one picture shown five times. A retake of a reference photo
+// is one recipe varied slightly, so its tries all count as the same.
+export function pickBest(list, keep, min = BATCH.min) {
   const sorted = [...list].sort((a, b) => b.R.total - a.R.total);
   const out = [], seen = new Set();
-  for (const e of sorted) { const rc = e.recipe, k = `${rc.style}|${rc.pose}|${rc.settings.focal ?? rc.settings.zoom}`; if (!seen.has(k) && out.length < keep) { out.push(e); seen.add(k); } }
-  for (const e of sorted) if (out.length < keep && !out.includes(e)) out.push(e);
+  for (const e of sorted) { const rc = e.recipe, k = rc.style === 'ref' ? 'ref' : `${rc.style}|${rc.pose}|${rc.settings.focal ?? rc.settings.zoom}`; if (!seen.has(k) && out.length < keep) { out.push(e); seen.add(k); } }
+  const fill = sorted.every(e => e.recipe.style === 'ref') ? 1 : Math.min(keep, min);
+  for (const e of sorted) if (out.length < fill && !out.includes(e)) out.push(e);
   return out;
 }
 // A random handful from the level's pool, better frames drawn more often, no repeated recipe.
@@ -78,6 +81,9 @@ export async function libraryFor(levelId) {
 
 // ------------------------------------------------------------------ this device's batches
 const DB = 'phoisang-ai', STORE = 'shots', PER_LEVEL = 24;
+// frames shot before the AI checked that the model was in the picture at all (version 2) may show nothing but
+// bushes: they are dropped, and the level shoots a fresh set the next time it is opened
+const SHOT_VER = 2;
 function idb() {
   return new Promise((ok, fail) => {
     try {
@@ -98,14 +104,16 @@ export async function dbDelete(store, ids) {
 }
 const urls = new Map();
 export async function savedFor(levelId) {
-  const list = (await dbAll(STORE)).filter(r => r.level === levelId).sort((a, b) => b.at - a.at);
+  const all = await dbAll(STORE), old = all.filter(r => (r.ver || 1) < SHOT_VER);
+  if (old.length) await dbDelete(STORE, old.map(r => r.id));
+  const list = all.filter(r => r.level === levelId && (r.ver || 1) >= SHOT_VER).sort((a, b) => b.at - a.at);
   return list.map(r => { if (!urls.has(r.id)) urls.set(r.id, URL.createObjectURL(r.blob)); return { ...r.meta, id: r.id, url: urls.get(r.id), blob: r.blob, saved: true }; });
 }
 export async function saveShots(levelId, entries) {
   const recs = [];
   for (const e of entries) {
     const blob = await new Promise(r => e.canvas.toBlob(r, 'image/jpeg', 0.9));
-    if (blob) recs.push({ id: 'ai-' + e.id, level: levelId, at: Date.now(), blob, meta: metaOf(e) });
+    if (blob) recs.push({ id: 'ai-' + e.id, level: levelId, at: Date.now(), blob, meta: metaOf(e), ver: SHOT_VER });
   }
   await dbPut(STORE, recs);
   // keep the best few dozen per level

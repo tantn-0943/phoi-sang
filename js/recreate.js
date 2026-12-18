@@ -14,38 +14,49 @@ const mean = (xs) => xs.reduce((a, b) => a + b, 0) / Math.max(xs.length, 1);
 const DEG = 180 / Math.PI;
 
 // ------------------------------------------------------------------ reading one reference photo
+// Where the person is and how the camera stood, from the 17 body keypoints. With `shot` (the settings agreed for this
+// photo in the review: 35mm-equivalent focal, aperture, distance, camera height) those replace the guesses; the pitch is
+// still worked out so the model's eyes land where the person's are, from the game's nearest camera height.
+export function fitPerson(est, kps, shot = null) {
+  const aspect = est.aspect, strong = est.bokeh > 0.9, weak = est.bokeh < 0.25, hy = est.hy;
+  const ok = (i) => !!kps && kps[i]?.score > 0.3 && kps[i].x > 0.004 && kps[i].x < 0.996 && kps[i].y > 0.004 && kps[i].y < 0.996;
+  const avg = (...is) => { const g = is.filter(ok); return g.length ? { x: mean(g.map(i => kps[i].x)), y: mean(g.map(i => kps[i].y)) } : null; };
+  const eye = avg(1, 2) || avg(0), sh = avg(5, 6), hip = avg(11, 12), knee = avg(13, 14), ankle = avg(15, 16);
+  const earW = ok(3) && ok(4) ? Math.abs(kps[3].x - kps[4].x) / aspect * 1.6 : null;
+  const headFrac = clamp(sh ? Math.abs(sh.y - eye.y) / 0.9 : earW || 0.15, 0.025, 0.9);
+  const framing = ankle ? 'full' : knee ? 'three' : hip ? 'half' : 'head';
+  const F = shot?.focal35 || { head: strong ? 105 : 85, half: strong ? 85 : weak ? 50 : 70, three: strong ? 70 : 50, full: strong ? 50 : weak ? 28 : 35 }[framing];
+  const tanV = (aspect >= 1 ? 12 : 18) / F;
+  const N = shot?.aperture || (strong ? 1.8 : est.bokeh > 0.5 ? 2.8 : est.bokeh > 0.15 ? 4 : 8);
+  const D = shot?.distance || clamp(HEAD / (headFrac * 2 * tanV), 0.8, 25);
+  // the horizon crosses a standing person at the camera's height; the head size gives the metre scale
+  let h = MODEL_EYE;
+  if (hy != null) h = MODEL_EYE - (hy - eye.y) * (HEAD / headFrac);
+  if (hy != null && ankle) h = (h + clamp((ankle.y - hy) / Math.max(ankle.y - eye.y, 0.05), 0, 1.4) * MODEL_EYE) / 2;
+  h = clamp(shot?.camH || h, 0.3, 2);
+  const k = EYE_H.map((e, i) => [Math.abs(e - h), i]).sort((a, b) => a[0] - b[0])[0][1];
+  // pitch that puts the model's eyes where the person's eyes are, from the game's camera height
+  const el = Math.asin(clamp((MODEL_EYE - EYE_H[k]) / D, -0.95, 0.95));
+  const pitch = el - Math.atan((0.5 - eye.y) * 2 * tanV);
+  const az = Math.atan((eye.x - 0.5) * 2 * tanV * aspect);
+  const Dh = D * Math.cos(el);
+  Object.assign(est, { person: true, eye, headFrac, framing, F, N, D, hEst: h, k, pitch, az, spot: [Math.sin(az) * Dh, -Math.cos(az) * Dh], fromShot: !!shot,
+    kps: kps.map(p => ({ x: +p.x.toFixed(4), y: +p.y.toFixed(4), score: +p.score.toFixed(3) })), tanV, tanH: tanV * aspect });
+  return tanV;
+}
+
 export function analyseTarget(img, kps) {
   const W = img.width, H = img.height, aspect = W / H;
   const { f, vec } = extractFeatures(img);
   const light = readCollection([img]);
   const ok = (i) => !!kps && kps[i]?.score > 0.3 && kps[i].x > 0.004 && kps[i].x < 0.996 && kps[i].y > 0.004 && kps[i].y < 0.996;
-  const avg = (...is) => { const g = is.filter(ok); return g.length ? { x: mean(g.map(i => kps[i].x)), y: mean(g.map(i => kps[i].y)) } : null; };
   const person = [0, 1, 2, 5, 6].filter(ok).length >= 3;
   const hy = f.horizonK > 1.6 ? clamp(f.horizonY, 0.05, 0.95) : null;
-  const strong = f.bokeh > 0.9, weak = f.bokeh < 0.25;
+  const strong = f.bokeh > 0.9;
   const est = { aspect, person, f: vec, bright: f.bright, warmth: f.warmth, sat: f.sat, hy, bokeh: f.bokeh, kind: light.kind, kindName: light.kindName, kelvin: light.kelvin, sceneEV: light.sceneEV, sky: light.sky, ground: light.ground, hemiI: light.hemiI, sunI: light.sun.I, lum: light.lum };
   let tanV;
   if (person) {
-    const eye = avg(1, 2) || avg(0), sh = avg(5, 6), hip = avg(11, 12), knee = avg(13, 14), ankle = avg(15, 16);
-    const earW = ok(3) && ok(4) ? Math.abs(kps[3].x - kps[4].x) / aspect * 1.6 : null;
-    const headFrac = clamp(sh ? Math.abs(sh.y - eye.y) / 0.9 : earW || 0.15, 0.025, 0.9);
-    const framing = ankle ? 'full' : knee ? 'three' : hip ? 'half' : 'head';
-    const F = { head: strong ? 105 : 85, half: strong ? 85 : weak ? 50 : 70, three: strong ? 70 : 50, full: strong ? 50 : weak ? 28 : 35 }[framing];
-    tanV = (aspect >= 1 ? 12 : 18) / F;
-    const N = strong ? 1.8 : f.bokeh > 0.5 ? 2.8 : f.bokeh > 0.15 ? 4 : 8;
-    const D = clamp(HEAD / (headFrac * 2 * tanV), 0.8, 25);
-    // the horizon crosses a standing person at the camera's height; the head size gives the metre scale
-    let h = MODEL_EYE;
-    if (hy != null) h = MODEL_EYE - (hy - eye.y) * (HEAD / headFrac);
-    if (hy != null && ankle) h = (h + clamp((ankle.y - hy) / Math.max(ankle.y - eye.y, 0.05), 0, 1.4) * MODEL_EYE) / 2;
-    h = clamp(h, 0.3, 2);
-    const k = EYE_H.map((e, i) => [Math.abs(e - h), i]).sort((a, b) => a[0] - b[0])[0][1];
-    // pitch that puts the model's eyes where the person's eyes are, from the game's camera height
-    const el = Math.asin(clamp((MODEL_EYE - EYE_H[k]) / D, -0.95, 0.95));
-    const pitch = el - Math.atan((0.5 - eye.y) * 2 * tanV);
-    const az = Math.atan((eye.x - 0.5) * 2 * tanV * aspect);
-    const Dh = D * Math.cos(el);
-    Object.assign(est, { eye, headFrac, framing, F, N, D, hEst: h, k, pitch, az, spot: [Math.sin(az) * Dh, -Math.cos(az) * Dh], kps: kps.map(p => ({ x: +p.x.toFixed(4), y: +p.y.toFixed(4), score: +p.score.toFixed(3) })) });
+    tanV = fitPerson(est, kps);
     est.light = lightFrom(img, est, light, tanV);
   } else {
     const F = strong ? 50 : 24;
@@ -334,7 +345,8 @@ export function reframe(est, eyeH) {
   if (!est.person) return est;
   const tanV = est.tanV, D = est.D;
   let h = eyeH;
-  if (est.hy != null) h = clamp(eyeH - (est.hy - est.eye.y) * (HEAD / est.headFrac), 0.3, 2);
+  if (est.fromShot) h = est.hEst;
+  else if (est.hy != null) h = clamp(eyeH - (est.hy - est.eye.y) * (HEAD / est.headFrac), 0.3, 2);
   const k = EYE_H.map((e, i) => [Math.abs(e - h), i]).sort((a, b) => a[0] - b[0])[0][1];
   const el = Math.asin(clamp((eyeH - EYE_H[k]) / D, -0.95, 0.95));
   const pitch = el - Math.atan((0.5 - est.eye.y) * 2 * tanV), Dh = D * Math.cos(el);

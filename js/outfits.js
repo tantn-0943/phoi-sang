@@ -240,7 +240,7 @@ function skinned(R, geo, mat, doubleSided) {
 // the steps; the back spread out back and to the side over the steps) and lets it settle; after that a couple of
 // steps a frame keep it hanging as the body breathes.
 const UPV = new THREE.Vector3(0, 1, 0);
-function drapePanels(model, panels, total) {
+function drapePanels(model, panels, total, clothes) {
   const COLS = 17, ROWS = 30, N = COLS * ROWS, DY = total / (ROWS - 1);
   const mk = (src) => {
     const geo = new THREE.BufferGeometry();
@@ -272,7 +272,7 @@ function drapePanels(model, panels, total) {
   };
   const sample = (path, t) => { let s = 0; for (let i = 1; i < path.length; i++) { const d = path[i].distanceTo(path[i - 1]); if (s + d >= t || i === path.length - 1) { const k = d > 1e-6 ? Math.min(1, (t - s) / d) : 0; return { p: path[i - 1].clone().lerp(path[i], k), T: path[i].clone().sub(path[i - 1]).normalize() }; } s += d; } return { p: path[0].clone(), T: new THREE.Vector3(0, -1, 0) }; };
   // a first guess of the panel's shape along a path: each row a straight line across, turning with the path
-  const layout = (row0, path, across0, widen, ground, turn = true) => {
+  const layout = (row0, path, across0, widen, ground, turn = true, caps = null) => {
     const P = new Float32Array(N * 3), w0 = row0[0].distanceTo(row0[COLS - 1]); let A = across0.clone();
     for (let r = 0; r < ROWS; r++) {
       const { p, T } = sample(path, r * DY), Th = new THREE.Vector3(T.x, 0, T.z);
@@ -280,6 +280,10 @@ function drapePanels(model, panels, total) {
       const w = w0 + widen * r / (ROWS - 1);
       for (let c = 0; c < COLS; c++) {
         const v = r === 0 ? row0[c] : p.clone().addScaledVector(A, (c / (COLS - 1) * 2 - 1) * w / 2);
+        if (r && caps) for (const cp of caps) {
+          const t = THREE.MathUtils.clamp(v.clone().sub(cp.a).dot(cp.d) / cp.l2, 0, 1), on = cp.a.clone().addScaledVector(cp.d, t), e = v.clone().sub(on), cr = cp.ra + (cp.rb - cp.ra) * t + 0.004;
+          if (e.length() < cr) v.copy(on.addScaledVector(e.lengthSq() > 1e-10 ? e.normalize() : UPV, cr));
+        }
         if (r) v.y = Math.max(v.y, ground(v.x, v.z) + 0.006);
         P.set([v.x, v.y, v.z], (r * COLS + c) * 3);
       }
@@ -304,8 +308,10 @@ function drapePanels(model, panels, total) {
   };
   const G = 9.8 / 3600, _a = new THREE.Vector3(), _b = new THREE.Vector3();
   let solid = null, boxes = [];
+  const rest = { sig: null, calm: 0 };
   const step = (cl, row0, caps, ground, iters) => {
-    const p = cl.p, q = cl.q, s0 = p.slice(), touch = cl.touch ||= new Uint8Array(N);
+    const p = cl.p, q = cl.q, s0 = p.slice(), touch = cl.touch ||= new Uint8Array(N), capN = cl.capN ||= new Float32Array(N * 3), push = cl.push ||= new Float32Array(N);
+    push.fill(0);
     for (let i = COLS; i < N; i++) { const o = i * 3; for (let k = 0; k < 3; k++) { const v = p[o + k], d = (v - q[o + k]) * 0.97; q[o + k] = v; p[o + k] = v + d; } p[o + 1] -= G; }
     for (let it = 0; it < iters; it++) {
       const cs = cl.cons;
@@ -322,8 +328,8 @@ function drapePanels(model, panels, total) {
         // out of the legs and hips
         for (const cp of caps) {
           _b.subVectors(_a, cp.a); const t = THREE.MathUtils.clamp(_b.dot(cp.d) / cp.l2, 0, 1);
-          _b.copy(cp.a).addScaledVector(cp.d, t); const ex = _a.x - _b.x, ey = _a.y - _b.y, ez = _a.z - _b.z, dd = Math.sqrt(ex * ex + ey * ey + ez * ez);
-          if (dd < cp.r && dd > 1e-6) { const s = cp.r / dd; _a.set(_b.x + ex * s, _b.y + ey * s, _b.z + ez * s); }
+          _b.copy(cp.a).addScaledVector(cp.d, t); const ex = _a.x - _b.x, ey = _a.y - _b.y, ez = _a.z - _b.z, dd = Math.sqrt(ex * ex + ey * ey + ez * ez), cr = cp.ra + (cp.rb - cp.ra) * t;
+          if (dd < cr && dd > 1e-6) { const s = cr / dd; _a.set(_b.x + ex * s, _b.y + ey * s, _b.z + ez * s); push[i] += cr - dd; capN[o] = ex / dd; capN[o + 1] = ey / dd; capN[o + 2] = ez / dd; }
         }
         // under what she holds on her lap (an open book), never through it: out the underside of its covers
         for (const bx of boxes) {
@@ -331,11 +337,26 @@ function drapePanels(model, panels, total) {
           if (ax < bx.W && Math.abs(_b.z) < bx.H) { const lo = bx.lo + ax * bx.t; if (_b.y > lo && _b.y < bx.hi + ax * bx.t) { _b.y = lo; _a.copy(_b).applyMatrix4(bx.M); } }
         }
         // on top of the ground, steps and seat, held there by friction
-        const g = ground(_a.x, _a.z) + 0.005;
+        let g = ground(_a.x, _a.z) + 0.005;
+        // a step's riser is a wall, not a floor: only a particle that comes down onto the ground is held up by it; one
+        // carried sideways into ground above where it was at the start of the step goes back instead of being lifted
+        // onto the step (lifted, pulled off the edge, falling, lifted again: the back panel over the steps shook)
+        if (_a.y < g && s0[o + 1] < g - 0.003) { _a.x = s0[o]; _a.z = s0[o + 2]; g = ground(_a.x, _a.z) + 0.005; }
         if (_a.y <= g) { _a.y = g; touch[i] = 1; } else if (_a.y > g + 0.01) touch[i] = 0;
         if (solid && solid(_a.x, _a.z)) { _a.x = s0[o]; _a.z = s0[o + 2]; }
         p[o] = _a.x; p[o + 1] = _a.y; p[o + 2] = _a.z;
       }
+    }
+    // silk on the silk trousers over her thighs and shins: Coulomb friction. A particle pressed onto a leg does not
+    // move along it while the pull along the surface is less than μ times how hard it was pressed in this step (how
+    // far the leg pushed it back out); past that it slides, slowed. Without it the front panel slides off a lap that
+    // slopes a little (one knee lower) and its weight, once part hangs beside the thigh, drags the rest after it
+    for (let i = COLS; i < N; i++) if (push[i] > 0 && !touch[i]) {
+      const o = i * 3, nx = capN[o], ny = capN[o + 1], nz = capN[o + 2];
+      const dx = p[o] - s0[o], dy = p[o + 1] - s0[o + 1], dz = p[o + 2] - s0[o + 2], dn = dx * nx + dy * ny + dz * nz;
+      const tx = dx - nx * dn, ty = dy - ny * dn, tz = dz - nz * dn, tl = Math.sqrt(tx * tx + ty * ty + tz * tz);
+      const keep = tl <= 0.8 * push[i] ? 0 : 1 - 0.55 * push[i] / tl;
+      p[o] = s0[o] + nx * dn + tx * keep; p[o + 1] = s0[o + 1] + ny * dn + ty * keep; p[o + 2] = s0[o + 2] + nz * dn + tz * keep;
     }
     // silk lying on stone does not slide: a particle on the ground keeps most of where it was
     for (let i = COLS; i < N; i++) if (touch[i]) { const o = i * 3; p[o] = s0[o] + (p[o] - s0[o]) * 0.12; p[o + 2] = s0[o + 2] + (p[o + 2] - s0[o + 2]) * 0.12; q[o] = p[o]; q[o + 2] = p[o + 2]; }
@@ -347,7 +368,9 @@ function drapePanels(model, panels, total) {
     pos.needsUpdate = true; mesh.geometry.computeVertexNormals(); mesh.geometry.computeBoundingSphere();
   };
   const update = (m) => {
-    const drv = m.driver || m, S = m.solver, seated = !!(drv.pose?.seat && drv.seatH != null && S);
+    // laid out once she is fully seated: while a new pose blends in (0.45 s) the panels stay skinned to her, so the
+    // cloth settles on the body it will rest on, not on one still half standing
+    const drv = m.driver || m, S = m.solver, seated = !!(drv.pose?.seat && drv.seatH != null && S && (drv.blend ?? 1) >= 1);
     for (const p of panels) p.visible = !seated;
     front.visible = back.visible = seated;
     if (!seated) { C[0].key = C[1].key = ''; return; }
@@ -372,12 +395,21 @@ function drapePanels(model, panels, total) {
       if (along > -0.32 * sc && along < 0.1 * sc && Math.abs(across) < 0.3 * sc) g = Math.max(g, seatY);
       return Math.max(g, floorY);
     };
-    // the legs and hips as capsules, a little fuller than the body for the trousers under the panels
+    // the legs and hips as capsules, fuller than the body by the trousers under the panels: wide silk legs that
+    // flare toward the ankle (clothes(part, t): how far they stand off the skin, t from the joint down the bone)
     const P = S.body.parts, caps = [];
-    const cap = (a, b, r) => { const d = b.clone().sub(a); caps.push({ a, d, l2: Math.max(d.lengthSq(), 1e-8), r }); };
+    const capBy = {}, cap = (a, b, ra, rb = ra, name) => { const d = b.clone().sub(a), c = { a, d, l2: Math.max(d.lengthSq(), 1e-8), ra, rb }; caps.push(c); if (name) capBy[name] = c; };
     for (const s of ['L', 'R']) {
-      cap(W('thigh' + s), W('shin' + s), (P['thigh' + s]?.radius || 0.07 * sc) + 0.018 * sc);
-      cap(W('shin' + s), W('foot' + s), (P['shin' + s]?.radius || 0.045 * sc) + 0.016 * sc);
+      const rt = (P['thigh' + s]?.radius || 0.07 * sc) * 1.1, rs = (P['shin' + s]?.radius || 0.045 * sc) * 1.1;
+      if (clothes) { cap(W('thigh' + s), W('shin' + s), rt + clothes('thigh', 0), rt + clothes('thigh', 1), 'thigh' + s); cap(W('shin' + s), W('foot' + s), rs + clothes('shin', 0), rs + clothes('shin', 1), 'shin' + s); }
+      else { cap(W('thigh' + s), W('shin' + s), rt + 0.018 * sc, undefined, 'thigh' + s); cap(W('shin' + s), W('foot' + s), rs + 0.016 * sc, undefined, 'shin' + s); }
+      // the foot (in its clog) from the ankle to just past the toes: the hem falls over the feet, not through them
+      const fp = P['foot' + s], fb = S.bone('foot' + s);
+      if (fp?.samples && fb) {
+        const ank = W('foot' + s); let tip = null, far = -1;
+        for (const q of fp.samples) { const w = q.clone().applyMatrix4(fb.matrixWorld), d = w.distanceTo(ank); if (d > far) { far = d; tip = w; } }
+        if (tip) { tip.add(tip.clone().sub(ank).setLength(0.01 * sc)); cap(ank, tip, 0.045 * sc, 0.028 * sc); }
+      }
     }
     const hl = W('thighL'), hr = W('thighR');
     cap(hl.clone().addScaledVector(fwd, -0.03 * sc), hr.clone().addScaledVector(fwd, -0.03 * sc), 0.12 * sc);
@@ -387,11 +419,17 @@ function drapePanels(model, panels, total) {
     const tf = top(panels[0]);
     if (C[0].key !== key) {
       const pf = [tf[(COLS - 1) / 2]];
-      for (const f of [0.15, 0.4, 0.65, 0.88, 1.0]) { const a = S.limbSurface('thighL', f, 'up'), b = S.limbSurface('thighR', f, 'up'); if (a && b) pf.push(a.p.clone().add(b.p).multiplyScalar(0.5).addScaledVector(UPV, 0.03 * sc)); }
-      pf.push(pf[pf.length - 1].clone().addScaledVector(fwd, 0.05 * sc).addScaledVector(UPV, -0.035 * sc));
-      for (const f of [0.25, 0.55, 0.85]) { const a = S.limbSurface('shinL', f, 'front'), b = S.limbSurface('shinR', f, 'front'); if (a && b) { const q = a.p.clone().add(b.p).multiplyScalar(0.5).addScaledVector(fwd, 0.05 * sc); if (q.y < pf[pf.length - 1].y) pf.push(q); } }
+      // the path is laid outside the leg capsules the cloth collides with (they are as full as the trousers), so it
+      // starts clear of them: started inside, the capsules throw it out every which way, and some of it into the gap
+      // between the legs, where it twists. Over the lap: above the higher thigh's capsule; then over the knees and
+      // down in front of the shins by a capsule's radius from both bones
+      const axis = (a, b, f) => W(a).lerp(W(b), f), capAt = (n, f) => capBy[n].ra + (capBy[n].rb - capBy[n].ra) * f, air = 0.015 * sc;
+      for (const f of [0.15, 0.4, 0.65, 0.88, 1.0]) { const a = axis('thighL', 'shinL', f), b = axis('thighR', 'shinR', f); pf.push(a.clone().add(b).multiplyScalar(0.5).setY(Math.max(a.y + capAt('thighL', f), b.y + capAt('thighR', f)) + air)); }
+      const knee = pf[pf.length - 1];
+      for (const f of [0.25, 0.55, 0.85]) { const a = axis('shinL', 'footL', f), b = axis('shinR', 'footR', f), q = a.clone().add(b).multiplyScalar(0.5).addScaledVector(fwd, Math.max(capAt('shinL', f), capAt('shinR', f)) + air); if (q.y < pf[pf.length - 1].y) pf.push(q); }
+      if (pf[pf.length - 1] === knee) pf.push(knee.clone().addScaledVector(fwd, 0.05 * sc).addScaledVector(UPV, -0.035 * sc));
       march(pf, fwd, ground, st);
-      C[0].p = layout(tf, pf, left, C[0].widen * sc, ground); C[0].q = C[0].p.slice(); C[0].touch = null; C[0].cons = constraints(C[0], tf[0].distanceTo(tf[COLS - 1]), sc);
+      C[0].p = layout(tf, pf, left, C[0].widen * sc, ground, true, caps); C[0].q = C[0].p.slice(); C[0].touch = null; C[0].cons = constraints(C[0], tf[0].distanceTo(tf[COLS - 1]), sc);
     }
     // back: waist → round the seat of the hips → onto the seat → spread out back and to her left, up over the
     // steps there (lying on them, never through them or through a wall)
@@ -403,9 +441,15 @@ function drapePanels(model, panels, total) {
       march(pb, fwd.clone().negate().add(left).normalize(), ground, st);
       C[1].p = layout(tb, pb, left.clone().negate(), C[1].widen * sc, ground, false); C[1].q = C[1].p.slice(); C[1].touch = null; C[1].cons = constraints(C[1], tb[0].distanceTo(tb[COLS - 1]), sc);
     }
-    // a new pose settles at once; after that the cloth just keeps up
+    // a new pose settles at once; after that the cloth keeps up with whatever it hangs from or lies on (the waist,
+    // the legs, the book), and once all of that has kept still for a while it rests: a cloth on a stair heightfield
+    // never quite stops by itself, a particle on a step's edge now and then slips over it
+    const sig = [...tf, ...tb]; for (const cp of caps) sig.push(cp.a, cp.a.clone().add(cp.d)); for (const bx of boxes) sig.push(new THREE.Vector3().setFromMatrixPosition(bx.M), new THREE.Vector3(1, 0, 0).applyMatrix4(bx.M));
+    let moved = !rest.sig || rest.sig.length !== sig.length; if (!moved) for (let i = 0; i < sig.length && !moved; i++) moved = sig[i].distanceTo(rest.sig[i]) > 0.0005;
+    if (moved) { rest.sig = sig.map(v => v.clone()); rest.calm = 0; } else rest.calm++;
     for (const [cl, row0] of [[C[0], tf], [C[1], tb]]) {
-      const n = cl.key === key ? 2 : 160;
+      const n = cl.key === key ? (rest.calm > 150 ? 0 : 2) : 160;
+      if (cl.key !== key) rest.calm = 0;
       for (let i = 0; i < n; i++) step(cl, row0, caps, ground, 8);
       cl.key = key;
     }
@@ -443,7 +487,7 @@ export function dressModel(model, spec) {
 }
 function clearGarments(model) {
   model.drape = null;
-  if (model.solver) model.solver.lapAvoid = null;
+  if (model.solver) model.solver.lapAvoid = model.solver.lapPad = null;
   setShoes(model, 'none');
   for (const m of model.garments || []) { m.parent?.remove(m); m.geometry.dispose(); (Array.isArray(m.material) ? m.material : [m.material]).forEach(x => x.dispose()); }
   model.garments = [];
@@ -486,7 +530,7 @@ function dressSkinned(model, R, id, spec) {
     case 'aodai': {
       hideTop(); hideBottom();
       add(top({ neck: 'mandarin', sleeve: 1, hem: L.waistY - 0.035 * sc, thick: 0.006 }, M(cloth, c1, c2)));
-      const pantsMat = M('plain', def.fabric ? c1 : c2), hem = L.ankleY + 0.015 * sc;
+      const pantsMat = M('plain', def.pantsColor || (def.fabric ? c1 : c2)), hem = L.ankleY + 0.015 * sc;
       add(pants({ hem, thick: 0.007, wide: 0.05 }, pantsMat));
       // the wide silk legs fall on past the ankle and cover the back half of the foot
       for (const S of ['L', 'R']) add(legHem(R, S, hem, L.ankleY - 0.05 * sc, 0.007 + over + 0.05, pantsMat));
@@ -496,7 +540,11 @@ function dressSkinned(model, R, id, spec) {
       const panels = [[-0.95, 0.95], [Math.PI - 0.95, Math.PI + 0.95]].map(([a0, a1]) => tube(R, rows.map(r => ({ ...r, zf: r.zf + 0.006 * sc, zb: r.zb + 0.006 * sc })), { arc: [a0, a1], seg: 16, legFrom: 0.15 }, M(cloth, c1, c2)));
       panels.forEach(add);
       // seated, the panels are laid out as cloth instead: over the lap and down from the knees, and onto the seat behind
-      const d = drapePanels(model, panels, (L.waistY - L.ankleY) * 1.02); add(d.front); add(d.back); model.drape = d.update;
+      // how far the trousers (above) stand off the skin down each leg, plus the panel lying on them
+      const legY = (part, t) => (part === 'thigh' ? L.thigh.y + (L.kneeY - L.thigh.y) * t : L.kneeY + (L.ankleY - L.kneeY) * t);
+      const clothes = (part, t) => (0.007 + over) * sc + 0.05 * sc * sstep(L.crotchY, L.ankleY, legY(part, t)) + 0.006 * sc;
+      const d = drapePanels(model, panels, (L.waistY - L.ankleY) * 1.02, clothes); add(d.front); add(d.back); model.drape = d.update;
+      if (model.solver) model.solver.lapPad = clothes;
       // the front panel's top edge is sewn on at the waist and cannot move: a book on the lap keeps clear of it
       if (model.solver) model.solver.lapAvoid = () => { const out = [], v = new THREE.Vector3(), p = panels[0], n = p.geometry.attributes.position.count / 14; p.updateMatrixWorld(); for (let c = 0; c < n; c++) { p.getVertexPosition(c, v); out.push(v.clone().applyMatrix4(p.matrixWorld)); } return out; };
       break;
@@ -650,7 +698,7 @@ function dressProcedural(model, id, spec) {
   const cu = spec?.custom;
   const T = { custom: cu && [cu.dress ? 'dress' : cu.sleeve === 0 ? 'tank' : 'tshirt', cu.dress || cu.bottom === 'skirt' ? 'skirt' : 'pants'], aodai: ['aodai', 'pants'] }[def.build || id]; if (!T) return;
   const p = JSON.parse(JSON.stringify(base));
-  p.top = { type: T[0], color: c1 }; p.bottom = { type: T[1], color: T[0] === 'dress' ? c1 : c2 };
+  p.top = { type: T[0], color: c1 }; p.bottom = { type: T[1], color: def.pantsColor || (T[0] === 'dress' ? c1 : c2) };
   model.setParams(p);
 }
 

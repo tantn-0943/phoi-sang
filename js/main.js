@@ -4,7 +4,7 @@ import { DEVICES, STYLES, WB_PRESETS, EV_COMP, AP_STOPS, MODE_NAMES, defaultSett
 import { PhotoPipeline } from './render.js';
 import { buildScene, SCENES, STUDIO_LIGHTS, applyEnvironment, applySky, registerMapScene, hasMapScene } from './scenes.js';
 import { MAX_PHOTOS, readCollection, panorama, shrink, decodeAll, listCollections, saveCollection, deleteCollection } from './photoscene.js';
-import { analyseTarget, refObjectives, refHints, recipeSettings, toFrame, cropLike, likeness, guessMap, describeMap, reframe, describeEst, EYE_H } from './recreate.js';
+import { analyseTarget, refObjectives, refHints, recipeSettings, toFrame, cropLike, likeness, guessMap, describeMap, reframe, describeEst, fitPerson, EYE_H } from './recreate.js';
 import { auditFor, loadTruth, hashBlob } from './audit.js';
 import { Character, PRESET_MODELS } from './character.js';
 import { PRESET_POSES, POSE_SHORT_GUIDE } from './poses.js';
@@ -1045,7 +1045,9 @@ function subjectVisibility(faceBox, root = G.model.root) {
   for (const o of hidden) o.visible = true;
   S.scene.background = keep.bg; S.scene.fog = keep.fog; renderer.shadowMap.autoUpdate = keep.shadows;
   renderer.setRenderTarget(keep.target); renderer.setClearColor(keep.clear, keep.alpha);
-  return { body: all ? seen / all : 1, face: allFace ? seenFace / allFace : 1, cover: seen / (MASK_W * MASK_H) };
+  // inFrame/faceInFrame: whether any of her (of her face) is in the frame at all; with none, body and face read 1
+  // since nothing hides her, so a frame that missed her is told apart by these
+  return { body: all ? seen / all : 1, face: allFace ? seenFace / allFace : 1, cover: seen / (MASK_W * MASK_H), inFrame: all > 0, faceInFrame: allFace > 0 };
 }
 
 // blur circle in px (1500 px wide frame) of something D metres away; iPhone portrait mode blurs like full frame
@@ -1466,7 +1468,9 @@ function aiRecipe(i, dev, ctx) {
   let pose = ctx.pose0;
   if (ctx.pool.length && i % 3 !== 0) { const fresh = ctx.pool.filter(p => !ctx.used.has(p)); pose = pick(fresh.length ? fresh : ctx.pool); }
   ctx.used.add(pose);
-  if (G.modelState.poseId !== pose) applyPose(pose, true);
+  // every pose starts from where she stood when the batch began: a seated pose moves her onto the seat, and a
+  // standing one tried after it would otherwise be shot from spots worked out for her old place, aimed at nobody
+  if (G.modelState.poseId !== pose) { G.modelState.spot.copy(ctx.spot0); applyPose(pose, true); }
   let spots = ctx.spotCache.get(pose);
   if (!spots) {
     updateCamera(); S.update(r.time, cam); modelTick(r.time, 0);
@@ -1485,20 +1489,31 @@ function aiRecipe(i, dev, ctx) {
       return spotRaycast(eye, d.normalize(), true) > len - 0.25;
     });
   };
-  let sp = null, pos = null;
+  // nor a lamp post standing in the picture nearer than she is: too thin for the rays, so its line is checked
+  // against the lens's field of view (the wider, landscape one)
+  const poles = ctx.poles ||= (() => { const out = []; S.scene.traverse(o => { if (o.userData.pole && o.visible) out.push(new THREE.Vector3().setFromMatrixPosition(o.matrixWorld)); }); return out; })();
+  const poleClear = (q, settings) => {
+    if (!poles.length) return true;
+    const half = Math.atan(18 / optics(settings).eq), to = new THREE.Vector2(c.x - q.x, c.z - q.z), dm = to.length();
+    return poles.every(pp => { const v = new THREE.Vector2(pp.x - q.x, pp.z - q.z), d = v.length(); if (d >= dm - 0.5 || d < 1e-3) return true; return Math.abs(Math.atan2(to.x * v.y - to.y * v.x, to.dot(v))) > half + Math.atan(0.25 / d); });
+  };
+  let sp = null, pos = null, settings = null;
   for (let k = 0; k < 4 && !pos; k++) {
     sp = pick(fits.length && Math.random() < 0.75 ? fits : spots);
+    settings = settingsFor(dev, sp.style, { ...defaultSettings(dev), ...sp.apply[dev] });
+    const ok = (q) => sees(sp, q) && (sp.style === 'foreground' || poleClear(q, settings));
     // orbit the spot a little around the model and step in or out
-    for (let j = 0; j < 4 && !pos; j++) {
-      const v = sp.pos.clone().sub(c).setY(0).applyAxisAngle(Y_AXIS, (Math.random() - 0.5) * 0.5).multiplyScalar(0.92 + Math.random() * 0.2);
+    for (let j = 0; j < 8 && !pos; j++) {
+      // (wider, and nearer her, once the first few are blocked: a step closer puts a post or a bush behind the lens)
+      const v = sp.pos.clone().sub(c).setY(0).applyAxisAngle(Y_AXIS, (Math.random() - 0.5) * (j < 4 ? 0.5 : 0.9)).multiplyScalar(j < 4 ? 0.92 + Math.random() * 0.2 : 0.72 + Math.random() * 0.3);
       const q = new THREE.Vector3(c.x + v.x, 0, c.z + v.z);
-      if (walkableAt(q.x, q.z) && sees(sp, q)) pos = q;
+      if (walkableAt(q.x, q.z) && ok(q)) pos = q;
     }
-    if (!pos && sees(sp, sp.pos)) pos = sp.pos.clone();
+    if (!pos && ok(sp.pos)) pos = sp.pos.clone();
   }
   if (!pos) return null;
   const place = sp.place === 'thirds' && sp.framing !== 'env' && Math.random() < 0.2 ? 'center' : sp.place;
-  return { ...r, settings: settingsFor(dev, sp.style, { ...defaultSettings(dev), ...sp.apply[dev] }), pos, height: sp.height, aim: sp.aim.clone(), place,
+  return { ...r, settings, pos, height: sp.height, aim: sp.aim.clone(), place,
     pose, poseName: allPoses().find(p => p.id === pose)?.name, yawJ: (Math.random() - 0.5) * 0.4, style: sp.style, title: sp.title, why: sp.why, fits: sp.fits };
 }
 // How the AI thinks the reference was taken, as a recipe; later tries vary it a little.
@@ -1541,13 +1556,35 @@ async function aiShoot(r, width) {
   if (M?.root.visible) {
     const k = M.keypoints(), top = project(k.headTop), chin = project(k.chin), fc = project(k.face), hw = Math.abs(chin.y - top.y) * 0.42 / o.aspect;
     const v = subjectVisibility({ x0: fc.x - hw, x1: fc.x + hw, y0: top.y, y1: chin.y });
-    if (v.face < 0.85 || v.body < ({ foreground: 0.45, walk: 0.85 }[r.style] ?? 0.65)) return null;
+    // and she has to be in the picture: a frame aimed where she is not would pass the two checks above
+    if (!v.faceInFrame || v.face < 0.85 || v.body < ({ foreground: 0.45, walk: 0.85 }[r.style] ?? 0.65)) return null;
   }
   // nor with a softbox, a wall or a boulder right in front of the lens filling part of the frame
   // (plants low in the frame are a soft foreground, so the bottom row does not count)
-  let near = 0;
-  for (let y = 0; y < 3; y++) for (let x = 0; x < 6; x++) { const h = raycastHit((x + 0.5) / 6, (y + 0.5) / 4); if (!h.sky && !h.ground && !h.model && h.d < 2.5) near++; }
-  if (near >= 3) return null;
+  // and, unless the frame is meant to look through something, nothing standing between her and the lens: a lamp
+  // post or a trunk nearer than she is turns into a dark blurred band across the picture
+  const dSubj = M?.root.visible ? cam.position.distanceTo(M.keypoints().center) : Infinity;
+  let near = 0, front = 0;
+  for (let y = 0; y < 3; y++) for (let x = 0; x < 8; x++) {
+    const h = raycastHit((x + 0.5) / 8, (y + 0.5) / 4);
+    if (h.sky || h.ground || h.model) continue;
+    if (h.d < 2.5) near++;
+    if (h.d < dSubj - 0.5) front++;
+  }
+  if (near >= 4 || (r.style !== 'foreground' && front >= 2)) return null;
+  // a lamp post is thinner than the gaps between those rays: its own line is checked against the frame
+  if (r.style !== 'foreground') {
+    let pole = false;
+    S.scene.traverse(o => {
+      if (pole || !o.userData.pole || !o.visible) return;
+      const a = new THREE.Vector3().setFromMatrixPosition(o.matrixWorld), b = a.clone().add(new THREE.Vector3(0, o.userData.pole, 0));
+      for (let t = 0.05; t < 1 && !pole; t += 0.15) {
+        const q = a.clone().lerp(b, t); if (q.distanceTo(cam.position) >= dSubj - 0.5) continue;
+        const n = q.project(cam); pole = n.z > -1 && n.z < 1 && Math.abs(n.x) < 1.02 && Math.abs(n.y) < 1;
+      }
+    });
+    if (pole) return null;
+  }
   // meter (the AI locks exposure on the face for spot metering, then recomposes) and focus
   pipe.renderLive(S.scene, cam, baseP(s, o, { evCam: S.sceneEV, N: o.nMin, t: 1 / 125, iso: 100 }, 5200), vfSize.w, vfSize.h);
   const f = faceScreen();
@@ -1578,14 +1615,14 @@ async function aiBatch({ tries = BATCH.tries, keep = BATCH.keep, dev = G.dev, wi
   const L = G.level, M = G.model, ms = G.modelState, pl = G.player;
   const saved = { pos: pl.pos.clone(), yaw: pl.yaw, pitch: pl.pitch, roll: pl.roll, height: pl.height, tripod: pl.tripod, time: G.time, pose: ms.poseId, yawOffset: ms.yawOffset, spot: ms.spot.clone() };
   const portrait = !!(M && M.root.visible);
-  const ctx = { portrait, time0: G.time, pose0: ms.poseId, pool: portrait ? posePool(L, G.scene, allPoses()) : [], used: new Set(), spotCache: new Map(), start: Math.floor(Math.random() * 6) };
+  const ctx = { portrait, time0: G.time, pose0: ms.poseId, spot0: ms.spot.clone(), pool: portrait ? posePool(L, G.scene, allPoses()) : [], used: new Set(), spotCache: new Map(), start: Math.floor(Math.random() * 6) };
   G.busy = true;
   const markers = G.markers?.visible;
   if (G.markers) G.markers.visible = false;
   const out = [];
   try {
     // a try that finds the model hidden is skipped before the shutter, so allow a few spare tries
-    for (let i = 0; i < tries + 8 && out.length < tries; i++) {
+    for (let i = 0; i < tries * 3 && out.length < tries; i++) {
       const r = aiRecipe(i, dev, ctx);
       onProgress?.(out.length, tries, r);
       await new Promise(requestAnimationFrame);
@@ -1868,7 +1905,8 @@ async function prepareRefScene(L) {
   if (changed) saveCollection(c);
   // pose and clothes only from answers given for this very photo: in the chat (audits/truth.json), else in the tab
   const t = c.targets[L.refIndex];
-  const truth = t.origHash ? (await loadTruth()).photos.find(p => p.sha1 === t.origHash) : null;
+  // a reading still waiting for your OK (pending) is not used: the level is built once you have agreed to it
+  const truth = t.origHash ? (await loadTruth()).photos.find(p => p.sha1 === t.origHash && !p.pending) : null;
   const fields = truth?.fields || (await auditFor(c.files[L.refIndex]))?.fields || null;
   const libOutfit = truth?.outfit && OUTFITS.find(o => o.id === truth.outfit);
   e.outfit = libOutfit ? { id: libOutfit.id, colors: null, hat: libOutfit.hat || 'none', hatColor: libOutfit.hatColor || null, hair: fields?.hairColor, text: libOutfit.name } : fields ? auditOutfit(fields) : null;
@@ -1884,6 +1922,21 @@ async function prepareRefScene(L) {
   if (sc?.layout) e.map = { ...e.map, layout: sc.layout, seatStep: sc.seatStep, stairsColor: sc.stairsColor, wall: sc.wall, mosaic: sc.mosaic, dapple: sc.dapple, subjectOn: 'stairs', time: 'golden',
     ground: { type: 'stone', color: sc.stairsColor || '#8f8d88' }, elements: e.map.elements.filter(x => !['stairs', 'wall', 'fence', 'railing', 'trees', 'bushes', 'buildings', 'columns'].includes(x.kind)) };
   e.facingYaw = L.yawExtra;
+  // the skeleton and camera settings you approved in the review replace MoveNet's guesses: the person's place, size and
+  // framing, then the lens, aperture, distance and camera height. Shutter and ISO stay with the player, because the
+  // light in the game is not the light of that day. What the game worked out by itself is kept, so taking the approval
+  // back gives the level its own reading again.
+  const GEO = ['person', 'eye', 'headFrac', 'framing', 'F', 'N', 'D', 'hEst', 'k', 'pitch', 'az', 'spot', 'kps', 'tanV', 'tanH', 'fromShot', 'eyeH'];
+  if (e.autoGeo) Object.assign(e, e.autoGeo);
+  e.fromTruth = null;
+  L.stdKps = truth?.kps || null;
+  const tk = truth?.kps && !truth.kpsPending ? truth.kps : null, ts = truth?.shot && !truth.shotPending ? truth.shot : null;
+  if (tk) {
+    e.autoGeo ||= Object.fromEntries(GEO.map(k => [k, e[k] === undefined ? undefined : JSON.parse(JSON.stringify(e[k]))]));
+    fitPerson(e, tk.map(([x, y, v]) => ({ x, y, score: v > 0 ? 0.95 : 0 })), ts);
+    e.fromTruth = { kps: true, shot: !!ts };
+    e.lines = describeEst(e);
+  }
   outdoorFix(e);
   if (sc?.sun) e.light = { ...e.light, az: sc.sun.az, el: sc.sun.el };
   // a seated person: the camera is worked out again for her eyes above the photographer's ground
@@ -1917,6 +1970,36 @@ function similarity2D(src, dst) {
   for (let i = 0; i < n; i++) { const sx = src[i].x - ms.x, sy = src[i].y - ms.y, dx = dst[i].x - md.x, dy = dst[i].y - md.y; a += sx * dx + sy * dy; b += sx * dy - sy * dx; ss += sx * sx + sy * sy; }
   const c = a / (ss || 1), s = b / (ss || 1);
   return (p) => ({ x: c * (p.x - ms.x) - s * (p.y - ms.y) + md.x, y: s * (p.x - ms.x) + c * (p.y - ms.y) + md.y });
+}
+// How close the 3D pose is to the reviewed skeleton of the photo: the model's joints are projected with the reference
+// camera, then laid onto the photo's skeleton by its torso (shoulders and hips) with a shift, turn and scale, so what is
+// left over is the pose itself, not where the camera stands. Errors are in lengths of the photo's torso; the same
+// numbers without the torso fit ("raw") also include camera and framing.
+const MODEL_JOINT = ['nose', 'eyeL', 'eyeR', null, null, 'shoulderL', 'shoulderR', 'elbowL', 'elbowR', 'wristL', 'wristR', 'hipL', 'hipR', 'kneeL', 'kneeR', 'ankleL', 'ankleR'];
+const JOINT_GROUP = (i) => i < 5 ? 'face' : i < 11 ? 'arms' : 'legs';
+function poseError() {
+  const L = G.level, M = G.model, e = L?.ref, s = L?.stdKps;
+  if (!e?.person || !M || !s) return null;
+  modelTick(G.time, 0); modelTick(G.time, 0);
+  const C = new THREE.Vector3(0, EYE_H[e.k], 0), cp = Math.cos(e.pitch), sp = Math.sin(e.pitch), a = e.aspect;
+  const proj = (X) => { const dx = X.x - C.x, dy = X.y - C.y, dz = X.z - C.z, z = dy * sp - dz * cp; if (z <= 0.01) return null; return { x: (0.5 + dx / z / (2 * e.tanH)) * a, y: 0.5 - (dy * cp + dz * sp) / z / (2 * e.tanV) }; };
+  const kp = M.keypoints(), P = MODEL_JOINT.map(k => k && kp[k] ? proj(kp[k]) : null);
+  const S = s.map(([x, y, v]) => ({ x: x * a, y, v }));
+  const torsoIdx = [5, 6, 11, 12].filter(i => P[i] && S[i].v > 0);
+  if (torsoIdx.length < 3) return null;
+  const mid = (i, j) => ({ x: (S[i].x + S[j].x) / 2, y: (S[i].y + S[j].y) / 2 });
+  const T = Math.hypot(mid(5, 6).x - mid(11, 12).x, mid(5, 6).y - mid(11, 12).y) || 0.2;
+  const fit = similarity2D(torsoIdx.map(i => P[i]), torsoIdx.map(i => S[i]));
+  const joints = s.map((q, i) => {
+    if (!P[i] || q[2] === 0) return null;
+    const f = fit(P[i]);
+    return { i, group: JOINT_GROUP(i), hidden: q[2] === 1, err: Math.hypot(f.x - S[i].x, f.y - S[i].y) / T, raw: Math.hypot(P[i].x - S[i].x, P[i].y - S[i].y) / T,
+      model: { x: f.x / a, y: f.y }, modelRaw: { x: P[i].x / a, y: P[i].y } };
+  });
+  const got = joints.filter(Boolean), avg = (xs) => xs.length ? xs.reduce((u, v) => u + v, 0) / xs.length : null;
+  const by = (g) => avg(got.filter(j => j.group === g).map(j => j.err));
+  return { pose: L.pose, torso: T, mean: avg(got.map(j => j.err)), raw: avg(got.map(j => j.raw)), face: by('face'), arms: by('arms'), legs: by('legs'),
+    worst: [...got].sort((u, v) => v.err - u.err).slice(0, 4).map(j => ({ joint: j.i, err: +j.err.toFixed(3), hidden: j.hidden })), joints };
 }
 function refFace() {
   const L = G.level, M = G.model, e = L?.ref;
@@ -2130,4 +2213,4 @@ window.claude?.hot?.snapshot?.(() => ({ levelId: G.screen === 'shoot' ? G.level?
 if (window.claude?.hot?.ready) window.claude.hot.ready(start); else start(window.claude?.hot?.data ?? {});
 window.__G = G;
 // hooks for automated checks (pose audit, screenshots); harmless in normal play
-window.__phoiSangDebug = { applyPose: (id) => applyPose(id, true), setModel, allPoses, allModels, startLevel, changeOutfit, modelTick: () => modelTick(G.time, 0), aiBatch, showAIShots, aiMeta: metaOf, maskOf: (root) => subjectVisibility(null, root), updateCamera, cam };
+window.__phoiSangDebug = { applyPose: (id) => applyPose(id, true), poseError, setModel, allPoses, allModels, startLevel, changeOutfit, modelTick: () => modelTick(G.time, 0), aiBatch, showAIShots, aiMeta: metaOf, maskOf: (root) => subjectVisibility(null, root), updateCamera, cam };

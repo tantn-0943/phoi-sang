@@ -426,11 +426,13 @@ export class PoseSolver {
     const c = a.p.clone().add(b.p).multiplyScalar(0.5).addScaledVector(UP, (p.lift ?? 0.09) * this.sc).addScaledVector(fwd, -0.02 * this.sc);
     const world = new THREE.Matrix4().makeBasis(left, y, z).setPosition(c);
     // tipped up, its edge nearest the body comes down toward the thighs, which rise toward the hips: lift it until
-    // the whole underside stands clear of the clothes on the thighs. Those are the capsules the áo dài's front panel
-    // drapes over (outfits.js drapePanels: thigh radius + 1.8 cm), plus a little air
+    // the whole underside stands clear of the clothes on the thighs: the capsules the áo dài's front panel drapes
+    // over (outfits.js drapePanels, sized by the outfit's lapPad), plus a little air
     const W = p.obj.userData.edge, H = p.obj.userData.pageH;
     if (W && H) {
-      const caps = ['L', 'R'].map(s => this.bone('thigh' + s) && this.bone('shin' + s) && { a: wpos(this.bone('thigh' + s), new THREE.Vector3()), d: wpos(this.bone('shin' + s), new THREE.Vector3()).sub(wpos(this.bone('thigh' + s), new THREE.Vector3())), r: (this.body.parts['thigh' + s]?.radius || 0.07 * this.sc) + 0.026 * this.sc }).filter(Boolean);
+      const rad = (s) => this.body.parts['thigh' + s]?.radius || 0.07 * this.sc, air = 0.008 * this.sc;
+      const caps = ['L', 'R'].map(s => this.bone('thigh' + s) && this.bone('shin' + s) && { a: wpos(this.bone('thigh' + s), new THREE.Vector3()), d: wpos(this.bone('shin' + s), new THREE.Vector3()).sub(wpos(this.bone('thigh' + s), new THREE.Vector3())),
+        ra: this.lapPad ? rad(s) * 1.1 + this.lapPad('thigh', 0) + air : rad(s) + 0.026 * this.sc, rb: this.lapPad ? rad(s) * 1.1 + this.lapPad('thigh', 1) + air : rad(s) + 0.026 * this.sc }).filter(Boolean);
       let need = 0;
       for (let fx = -1; fx <= 1.001; fx += 0.25) for (let fz = -0.5; fz <= 0.501; fz += 0.25) {
         const q = new THREE.Vector3(fx * W, -0.006 * this.sc - Math.abs(fx) * W * 0.12, fz * H).applyMatrix4(world);
@@ -438,8 +440,8 @@ export class PoseSolver {
           let up = need;
           for (let it = 0; it < 6; it++) {
             const qq = q.clone().addScaledVector(UP, up), t = THREE.MathUtils.clamp(qq.clone().sub(cp.a).dot(cp.d) / cp.d.lengthSq(), 0, 1);
-            const dist = qq.distanceTo(cp.a.clone().addScaledVector(cp.d, t)); if (dist >= cp.r - 1e-4) break;
-            up += cp.r - dist;
+            const dist = qq.distanceTo(cp.a.clone().addScaledVector(cp.d, t)), cr = cp.ra + (cp.rb - cp.ra) * t; if (dist >= cr - 1e-4) break;
+            up += cr - dist;
           }
           need = Math.max(need, up);
         }

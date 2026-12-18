@@ -361,6 +361,7 @@ function lampPost({ on = false, K = 2200, I = 30, h = 4.2 } = {}) {
   glass.position.y = h - 0.05; g.add(glass);
   if (on) { const L = new THREE.PointLight(kelvinColor(K), I, 28, 2); L.position.y = h - 0.2; g.add(L); }
   g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  g.userData.pole = h + 0.3; // its height: the AI photographer keeps such thin posts out from in front of the lens
   return g;
 }
 
@@ -458,7 +459,7 @@ function buildPark() {
   const bushes = instanced(jitterGeo(new THREE.IcosahedronGeometry(1, 1), 0.3, 4), new THREE.MeshStandardMaterial({ roughness: 0.9 }), leaves, { colors: lc }); scene.add(bushes); props.push(bushes);
 
   const b = bench(); b.position.set(pathX(-1) - 2.0, height(-2.5, -1), -1); b.rotation.y = Math.PI / 2; scene.add(b); props.push(b);
-  for (let z = 14; z > -60; z -= 13) { const l = lampPost(); const x = pathX(z) + 1.6; l.position.set(x, height(x, z), z); scene.add(l); }
+  for (let z = 14; z > -60; z -= 13) { const l = lampPost(); const x = pathX(z) + 1.6; l.position.set(x, height(x, z), z); scene.add(l); props.push(l); }
   scene.add(birds(7, 3, { center: v3(0, 0, -40), radius: 40, height: 24 }));
 
   const walk = (t) => {

@@ -25,7 +25,7 @@ export const PHOTO_POSES = [
 
 export const PHOTO_OUTFITS = [
   {
-    id: 'a2-aodai-hong', from: A2, name: 'Áo dài cổ điển hồng', desc: 'Áo dài cổ cao tay dài, lụa hồng hoa chìm; quần lụa ống rộng phủ nửa bàn chân; mấn hồng; guốc hồng',
-    build: 'aodai', fabric: 'jacquard', colors: ['#ed8794', '#f4b3bd'], hat: 'khanvan', hatColor: '#f2b8c8', shoes: 'guoc', shoeColor: '#f0a3b6',
+    id: 'a2-aodai-hong', from: A2, name: 'Áo dài cổ điển hồng', desc: 'Áo dài cổ cao tay dài, lụa hồng hoa chìm; quần lụa trắng ống rộng phủ nửa bàn chân; mấn hồng; guốc hồng',
+    build: 'aodai', fabric: 'jacquard', colors: ['#ed8794', '#f4b3bd'], pantsColor: '#f4f1ea', hat: 'khanvan', hatColor: '#f2b8c8', shoes: 'guoc', shoeColor: '#f0a3b6',
   },
 ];
