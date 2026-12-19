@@ -4,7 +4,7 @@ export const SPOT_HINT = 3; // index of the paid "good camera positions" hint
 
 export const LEVELS = [
   {
-    id: 'p1', cat: 'portrait', scene: 'park', title: 'Chân dung giờ vàng', model: 'vrm-hina', pose: 'contrapposto',
+    id: 'p1', cat: 'portrait', scene: 'park', title: 'Chân dung giờ vàng', model: 'vrm-hina', pose: 'stand',
     brief: 'Nắng chiều xiên thấp. Chụp Hina nửa người hoặc ba phần tư, mắt thật nét, hậu cảnh hàng cây mờ thành mảng màu.',
     objectives: [
       { id: 'faceVisible', text: 'Thấy rõ mặt mẫu' },
@@ -20,7 +20,7 @@ export const LEVELS = [
     ],
   },
   {
-    id: 'p2', cat: 'portrait', scene: 'park', title: 'Ngược sáng viền tóc', model: 'vrm-hina', pose: 'overShoulder',
+    id: 'p2', cat: 'portrait', scene: 'park', title: 'Ngược sáng viền tóc', model: 'vrm-hina', pose: 'stand',
     brief: 'Đưa mặt trời ra sau lưng mẫu để tóc và vai có viền sáng, nhưng mặt vẫn phải đủ sáng.',
     objectives: [
       { id: 'backlit', text: 'Mặt trời ở phía sau mẫu (ngược sáng)' },
@@ -49,7 +49,7 @@ export const LEVELS = [
     ],
   },
   {
-    id: 'p4', cat: 'portrait', scene: 'night', title: 'Chân dung đèn lồng', model: 'vrm-hina', pose: 'thinking',
+    id: 'p4', cat: 'portrait', scene: 'night', title: 'Chân dung đèn lồng', model: 'vrm-hina', pose: 'stand',
     brief: 'Phố đêm chỉ khoảng EV 4.5. Chụp cầm tay sao cho mặt nét, đủ sáng và hàng đèn lồng phía sau tan thành bokeh.',
     objectives: [
       { id: 'eyeSharp', text: 'Mắt nét khi cầm tay (≤ 2.5 px)', max: 2.5 },
@@ -80,7 +80,7 @@ export const LEVELS = [
     ],
   },
   {
-    id: 'p6', cat: 'portrait', scene: 'beach', title: 'Bóng đổ hoàng hôn', model: 'vrm-hina', pose: 'joy',
+    id: 'p6', cat: 'portrait', scene: 'beach', title: 'Bóng đổ hoàng hôn', model: 'vrm-hina', pose: 'stand',
     brief: 'Đặt Hina trước mặt trời đang lặn. Mẫu thành bóng đen sắc nét, bầu trời giữ được màu cam rực.',
     objectives: [
       { id: 'silhouette', text: 'Mẫu tối thành bóng, trời sáng rõ' },
@@ -122,7 +122,7 @@ export const LEVELS = [
     hints: [
       'Muốn nước mượt cần tốc độ chậm ≥ 1/2 giây. Bật chân máy (phím T) để máy không rung.',
       'Trời sáng EV 12.5 nên dù khép f/22 vẫn chỉ được ~1/8s. Gắn kính lọc ND để chậm thêm. iPhone: bật Phơi sáng dài (Live).',
-      'Canon: chân máy, Tv 1″, ND64, ISO 100, ống 55–250 ở 100–150mm. iPhone: Live → Phơi sáng dài, chân máy.',
+      'Thác quay mặt về bờ phải của hồ: đi sang đó để nhìn thẳng vào dải nước. Canon: chân máy, Tv 1″, ND64, ISO 100, ống 55–250 ở 55–85mm. iPhone: 3×, Live → Phơi sáng dài, chân máy.',
     ],
   },
   {
@@ -160,10 +160,10 @@ export const LEVELS = [
 
 export const FREE_LEVELS = [
   { id: 'free-park', scene: 'park', model: 'vrm-hina', pose: 'stand' },
-  { id: 'free-beach', scene: 'beach', model: 'vrm-hina', pose: 'joy' },
+  { id: 'free-beach', scene: 'beach', model: 'vrm-hina', pose: 'stand' },
   { id: 'free-lake', scene: 'lake', model: 'vrm-hina', pose: 'stand' },
-  { id: 'free-night', scene: 'night', model: 'vrm-hina', pose: 'armsCrossed' },
-  { id: 'free-studio', scene: 'studio', model: 'vrm-hina', pose: 'hairTouch' },
+  { id: 'free-night', scene: 'night', model: 'vrm-hina', pose: 'stand' },
+  { id: 'free-studio', scene: 'studio', model: 'vrm-hina', pose: 'stand' },
 ].map(l => ({
   ...l, cat: 'free', free: true, title: 'Tự do', objectives: [],
   brief: 'Không có nhiệm vụ. Thử ống kính, ánh sáng và dáng mẫu tùy ý.',

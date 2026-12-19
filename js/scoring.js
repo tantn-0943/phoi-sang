@@ -183,7 +183,7 @@ function checkObjective(o, A) {
   const sub = A.subject;
   const R = (ok, detail, v) => ({ text: o.text, ok, detail, v: ok ? 1 : Math.min(0.3, v ?? 0) });
   switch (o.id) {
-    case 'faceVisible': return R(!!(sub?.faceVisible), sub?.faceVisible ? 'Mặt hướng về máy' : 'Không thấy rõ mặt mẫu');
+    case 'faceVisible': return R(!!(sub?.faceVisible), sub?.faceVisible ? 'Mặt hướng về máy' : sub?.faceHidden ? 'Mặt mẫu bị vật cản che' : 'Không thấy rõ mặt mẫu');
     case 'eyeSharp': { const b = sub?.inFrame ? sub.eyeBlur : 99; return R(b <= o.max, `nhòe ${b > 50 ? '—' : b.toFixed(1) + ' px'}`, b <= o.max ? 1 : lin01(b, o.max, o.max * 3)); }
     case 'bothEyes': { const b = sub?.inFrame ? Math.max(...sub.eyesBlur) : 99; return R(b <= o.max, `mắt xa nhòe ${b > 50 ? '—' : b.toFixed(1) + ' px'}`, b <= o.max ? 1 : lin01(b, o.max, o.max * 3)); }
     case 'bgBlur': { const b = sub?.bgBlur ?? 0; return R(b >= o.min, `vòng nhòe nền ${b.toFixed(1)} px`, b >= o.min ? 1 : clamp(b / o.min, 0, 1) * 0.8); }
@@ -217,6 +217,23 @@ function checkObjective(o, A) {
       const ok = sub?.inFrame && sub.bodyLum != null && sub.bodyLum < 0.14 && (A.skyLum ?? 0) > 0.2 && (A.skyLum ?? 0) > sub.bodyLum * 4;
       return R(!!ok, sub?.inFrame ? `người ${Math.round((sub.bodyLum ?? 0) * 100)}% · trời ${Math.round((A.skyLum ?? 0) * 100)}%` : 'không thấy mẫu', ok ? 1 : sub?.bodyLum != null ? clamp((0.4 - sub.bodyLum) / 0.3, 0, 0.6) : 0);
     }
+    // ---- "Chụp lại ảnh mẫu": how close the shot comes to the player's reference photo
+    case 'refEye': { const d = A.ref?.eyeD ?? 9; return R(d <= o.max, d > 2 ? 'không thấy mắt mẫu' : `lệch ${Math.round(d * 100)}% khung`, d <= o.max ? 1 : lin01(d, o.max, o.max * 4)); }
+    case 'refSize': {
+      const h = sub?.inFrame ? sub.headH : 0, t = A.ref?.headTarget || 0.1, ok = h >= t * 0.75 && h <= t * 1.33;
+      return R(ok, `đầu chiếm ${Math.round(h * 100)}%, ảnh gốc khoảng ${Math.round(t * 100)}%`, h ? clamp(1 - Math.abs(Math.log(h / t)) / 1.2, 0, 1) : 0);
+    }
+    case 'refBlur': {
+      const b = sub?.bgBlur ?? 0, t = Math.max(A.ref?.blurTarget ?? 0, 0.1), ok = (b < 3 && t < 3) || (b / t >= 0.5 && b / t <= 2);
+      return R(ok, `nhòe nền ${b.toFixed(1)} px, ảnh gốc khoảng ${t.toFixed(1)} px`, clamp(1 - Math.abs(Math.log((b + 1) / (t + 1))) / 1.5, 0, 1));
+    }
+    case 'refPose': { const v = A.ref?.pose; if (v == null) return R(true, 'chưa đo được dáng (MoveNet chưa nạp xong)'); return R(v >= o.min, `dáng giống ${v}%`, clamp(v / o.min, 0, 1)); }
+    case 'refHorizon': { const d = A.ref?.horizonD; return R(d != null && d <= o.max, d == null ? 'không thấy đường chân trời' : `lệch ${Math.round(d * 100)}% chiều cao`, d == null ? 0 : lin01(d, o.max, o.max * 4)); }
+    case 'refTone': {
+      const t = A.ref?.toneD ?? 1, w = A.ref?.warmD ?? 1, ok = Math.abs(t) <= 0.08 && Math.abs(w) <= 0.05;
+      return R(ok, ok ? 'sáng và màu gần như ảnh gốc' : [Math.abs(t) > 0.08 ? (t > 0 ? 'sáng hơn' : 'tối hơn') : '', Math.abs(w) > 0.05 ? (w > 0 ? 'ấm hơn' : 'lạnh hơn') : ''].filter(Boolean).join(', ') + ' ảnh gốc', clamp(1 - Math.abs(t) * 4 - Math.abs(w) * 5, 0, 1));
+    }
+    case 'refLike': { const v = A.ref?.like ?? 0; return R(v >= o.min, `giống ${v}%`, clamp(v / o.min, 0, 1)); }
     case 'trails': { const v = A.trail ?? 0; return R(v >= o.min, `vệt dài ${Math.round(v * 100)}% khung`, v >= o.min ? 1 : clamp(v / o.min, 0, 0.8)); }
     default: return R(false, '');
   }

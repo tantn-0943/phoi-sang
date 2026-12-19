@@ -7,6 +7,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { Character } from './character.js';
 import { PROXY_LAYER } from './realmodel.js';
 import { measureBody, PoseSolver, skinLabel, limbAlign } from './posesolve.js';
+import { captureRest } from './outfits.js';
 
 const VRM_URL = 'https://cdn.jsdelivr.net/npm/@pixiv/three-vrm@3.5.1/lib/three-vrm.module.min.js';
 let libP = null;
@@ -53,7 +54,7 @@ const LIMBS = [['leftUpperArm', 'upperArmL', 'foreArmL', 'leftLowerArm'], ['left
 const TORSO = [['hips', 'hips'], ['spine', 'spine'], ['chest', 'chest'], ['upperChest', 'chest'], ['neck', 'neck'], ['head', 'head']];
 // VRM humanoid bones for the solver's canonical body parts
 const VRM_PART = { hips: 'hips', spine: 'spine', chest: 'chest', upperChest: 'chest', neck: 'neck', head: 'head', jaw: 'head', leftEye: 'head', rightEye: 'head' };
-const SOLVER_BONES = { hips: 'hips', spine: 'spine', chest: 'chest', neck: 'neck', head: 'head' };
+const SOLVER_BONES = { hips: 'hips', spine: 'spine', chest: 'chest', neck: 'neck', head: 'head', shoulderL: 'leftShoulder', shoulderR: 'rightShoulder' };
 for (const [s, S] of [['left', 'L'], ['right', 'R']]) {
   Object.assign(VRM_PART, { [s + 'Shoulder']: 'shoulder' + S, [s + 'UpperArm']: 'upperArm' + S, [s + 'LowerArm']: 'foreArm' + S, [s + 'Hand']: 'hand' + S, [s + 'UpperLeg']: 'thigh' + S, [s + 'LowerLeg']: 'shin' + S, [s + 'Foot']: 'foot' + S, [s + 'Toes']: 'foot' + S });
   for (const f of ['Thumb', 'Index', 'Middle', 'Ring', 'Little']) for (const k of ['Metacarpal', 'Proximal', 'Intermediate', 'Distal']) VRM_PART[s + f + k] = 'hand' + S;
@@ -87,6 +88,9 @@ export class VRMCharacter {
     this.avatarHipY = this.hipsRest ? this.hipsRest.y : this.driver.rest.hipY;
     const head = pos('head');
     this.topOffset = box.max.y - (head ? head.y : H * 0.9);
+    // the raw head bone's axes are arbitrary: remember which of its local directions is the face's forward
+    const hb = this.rb('head');
+    this.headFwd = hb ? new THREE.Vector3(0, 0, 1).applyQuaternion(this.root.getWorldQuaternion(new THREE.Quaternion())).applyQuaternion(hb.getWorldQuaternion(new THREE.Quaternion()).invert()) : new THREE.Vector3(0, 0, 1);
     this.driverRestQ = {};
     this.driver.root.updateMatrixWorld(true);
     for (const n of ['hips', 'spine', 'chest', 'neck', 'head']) { const q = new THREE.Quaternion(); _m.multiplyMatrices(inv, this.driver.j[n].matrixWorld).decompose(_v, q, _v2); this.driverRestQ[n] = q; }
@@ -114,6 +118,7 @@ export class VRMCharacter {
       moveHips: (dy) => { const h = this.nb('hips'); const w = h.getWorldPosition(new THREE.Vector3()); w.y += dy; h.position.copy(h.parent.worldToLocal(w)); h.updateMatrixWorld(true); },
     };
     this.solver = new PoseSolver(rig, measureBody(rig));
+    this.wardrobe(); // measured now, in the rest pose
     this.lookTarget = new THREE.Object3D();
     if (vrm.lookAt) vrm.lookAt.target = this.lookTarget;
     this.s = this.driver.s;
@@ -136,8 +141,9 @@ export class VRMCharacter {
     const setWorld = (bone, qWorld) => { bone.parent.getWorldQuaternion(_q2); bone.quaternion.copy(_q2.invert().multiply(qWorld)); bone.updateMatrixWorld(true); };
     const hips = this.nb('hips');
     if (hips && this.hipsRest) {
-      const drop = (this.driver.rest.hipY - this.driver.j.hips.position.y) * (this.avatarHipY / this.driver.rest.hipY);
-      const target = this.hipsRest.clone(); target.y -= drop; target.applyMatrix4(this.root.matrixWorld);
+      const dp = this.driver.j.hips.position, ratio = this.avatarHipY / this.driver.rest.hipY;
+      const drop = (this.driver.rest.hipY - dp.y) * ratio;
+      const target = this.hipsRest.clone(); target.y -= drop; target.x += dp.x * ratio; target.z += dp.z * ratio; target.applyMatrix4(this.root.matrixWorld);
       hips.parent.updateMatrixWorld(true); hips.position.copy(hips.parent.worldToLocal(target));
     }
     for (const [bn, dj] of TORSO) {
@@ -152,19 +158,24 @@ export class VRMCharacter {
       this.driver.j[from].getWorldQuaternion(_q);
       setWorld(b, _q.multiply(_q2.copy(this.driverLimbQ[from]).invert()).multiply(this.limbQ0[bn]).clone());
     }
-    this.solver.solve(this.driver.pose, this.driver.k ?? 1, { seatH: this.driver.seatH, walking: this.driver.walking });
+    this.solver.solve(this.driver.pose, this.driver.k ?? 1, { seatH: this.driver.seatH, walking: this.driver.walking, props: this.props, ground: this.groundAt });
+    for (const p of this.props || []) this.solver.placeProp(p);
+    if (this.drape) this.drape(this);
     // expressions and gaze
     const em = this.vrm.expressionManager;
     if (em) {
-      em.setValue('blink', (t % 4.3) < 0.12 ? 1 : 0);
-      em.setValue('happy', this.driver.smile ? 0.35 : 0);
+      const ex = this.driver.pose?.expr;
+      const mode = this.eyesMode || 'auto';
+      em.setValue('blink', mode === 'closed' || (mode === 'auto' && ex?.eyes === 'closed') ? 1 : (t % 4.3) < 0.12 ? 1 : 0);
+      em.setValue('happy', ex?.smile ?? (this.driver.smile ? 0.35 : 0));
       em.setValue('relaxed', this.driver.smile ? 0 : 0.15);
     }
     if (this.vrm.lookAt) {
       const head = this.rb('head');
       if (this.driver.gaze === 'camera' && camPos) this.lookTarget.position.copy(camPos);
       else if (head) {
-        const f = new THREE.Vector3(0, this.driver.gaze === 'down' ? -0.6 : 0, 1).applyQuaternion(head.getWorldQuaternion(new THREE.Quaternion()));
+        const f = this.headFwd.clone().applyQuaternion(head.getWorldQuaternion(new THREE.Quaternion()));
+        if (this.driver.gaze === 'down') f.y -= 0.6;
         if (this.driver.gaze === 'away') f.applyAxisAngle(new THREE.Vector3(0, 1, 0), 0.6);
         this.lookTarget.position.copy(head.getWorldPosition(new THREE.Vector3())).addScaledVector(f, 3);
       }
@@ -180,7 +191,7 @@ export class VRMCharacter {
     const up = head.clone().sub(neck).normalize();
     const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(this.root.getWorldQuaternion(new THREE.Quaternion()));
     const hq = this.rb('head')?.getWorldQuaternion(new THREE.Quaternion());
-    if (hq) fwd.set(0, 0, 1).applyQuaternion(hq);
+    if (hq) fwd.copy(this.headFwd).applyQuaternion(hq);
     const side = new THREE.Vector3().crossVectors(up, fwd).normalize();
     const s = this.params.height / 1.6;
     const eyeMid = head.clone().addScaledVector(up, 0.06 * s).addScaledVector(fwd, 0.07 * s);
@@ -196,6 +207,25 @@ export class VRMCharacter {
     };
   }
   meshes() { const out = []; this.vrm.scene.traverse(o => { if (o.isMesh) out.push(o); }); return out; }
+  // what the tailor needs (outfits.js): the body skin to grow garments from, the original clothes to hide,
+  // the cloth material to imitate, and the raw bones garments are skinned to
+  wardrobe() {
+    if (this._W) return this._W;
+    this.root.updateMatrixWorld(true);
+    const lab = this.solver.rig.label;
+    const meshes = []; this.vrm.scene.traverse(o => { if (o.isSkinnedMesh && !o.userData.garment) meshes.push(o); });
+    const mname = (o) => (Array.isArray(o.material) ? o.material[0] : o.material)?.name || '';
+    const count = (o) => { let c = 0; const n = o.geometry.attributes.position.count; for (let i = 0; i < n; i += 3) { const l = lab(o, i); if (l && !l.acc && /chest|spine|thigh|shin|upperArm/.test(l.part)) c++; } return c; };
+    const skin = meshes.find(o => /Body/i.test(mname(o)) && /SKIN/i.test(mname(o))) || meshes.slice().sort((a, b) => count(b) - count(a))[0];
+    const hide = [];
+    for (const o of meshes) { const n = mname(o); if (/Tops|Onepiece/i.test(n)) { o.userData.slot = 'top'; hide.push(o); } else if (/Bottoms/i.test(n)) { o.userData.slot = 'bottom'; hide.push(o); } }
+    const tops = meshes.find(o => /Tops|Onepiece/i.test(mname(o)));
+    const mats = tops ? (Array.isArray(tops.material) ? tops.material : [tops.material]) : null;
+    return (this._W = {
+      skin, hide, label: lab, body: this.solver.body, rest: captureRest(skin, this.root),
+      skinBone: (n) => this.rb(SOLVER_BONES[n]), toon: mats?.[0] || null, toonOutline: mats?.find(m => m.isOutline || /Outline/.test(m.name)) || null,
+    });
+  }
   dispose() { this.driver.dispose(); lib().then(({ VRMUtils }) => VRMUtils.deepDispose(this.vrm.scene)).catch(() => {}); }
 }
 

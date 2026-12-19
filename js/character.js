@@ -428,6 +428,9 @@ export class Character {
     }
     this.fromDrop = this.hipsDrop ?? 0;
     this.targetDrop = (pose?.hipsDrop || 0) * this.s / (1 / 1.745 * 1.65) ;
+    // hipShift [x, z]: pelvis moved over the standing leg (metres for a 1.65 m model)
+    this.fromShift = (this.hipsShift || [0, 0]).slice();
+    this.targetShift = (pose?.hipShift || [0, 0]).map(v => v * this.s / (1 / 1.745 * 1.65));
     this.blend = instant ? 1 : 0;
   }
 
@@ -438,6 +441,8 @@ export class Character {
     for (const n of JOINTS) j[n].quaternion.slerpQuaternions(this.fromQ[n] || this.restQ[n], this.poseQ[n] || this.restQ[n], k);
     this.hipsDrop = lerp(this.fromDrop || 0, this.targetDrop || 0, k);
     j.hips.position.y = this.rest.hipY - this.hipsDrop;
+    this.hipsShift = [0, 1].map(i => lerp(this.fromShift?.[i] || 0, this.targetShift?.[i] || 0, k));
+    j.hips.position.x = this.hipsShift[0]; j.hips.position.z = this.hipsShift[1];
     // breathing and a little weight shift keep the model alive
     const br = Math.sin(t * 1.65) * 0.012;
     j.chest.quaternion.multiply(tmpQ.setFromAxisAngle(AX, br));
@@ -458,7 +463,7 @@ export class Character {
       this.root.updateMatrixWorld(true);
     }
     this.k = k;
-    if (this.solver && this.solve !== false) this.solver.solve(this.pose, k, { seatH: this.seatH, walking: this.walking });
+    if (this.solver && this.solve !== false) { this.solver.solve(this.pose, k, { seatH: this.seatH, walking: this.walking, props: this.props, ground: this.groundAt }); for (const p of this.props || []) this.solver.placeProp(p); if (this.drape) this.drape(this); }
     // eyes
     for (const e of this.eyes) {
       if (this.gaze === 'camera' && camPos) {
@@ -466,7 +471,7 @@ export class Character {
         const lp = tmpV.copy(camPos).applyMatrix4(inv);
         e.g.rotation.set(clamp(-Math.atan2(lp.y - e.g.position.y, lp.z), -0.35, 0.35), clamp(Math.atan2(lp.x - e.g.position.x, lp.z), -0.5, 0.5), 0);
       } else e.g.rotation.set(0.1, this.gaze === 'away' ? 0.45 : 0, 0);
-      const blink = (t % 4.3) < 0.12;
+      const mode = this.eyesMode || 'auto', blink = mode === 'closed' || (mode === 'auto' && this.pose?.expr?.eyes === 'closed') || (t % 4.3) < 0.12;
       e.lid.rotation.x = blink ? 1.25 : -0.25;
       e.lash.visible = !blink;
     }

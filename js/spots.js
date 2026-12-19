@@ -9,21 +9,21 @@ export const HEIGHT_EYE = [1.58, 1.02, 0.42];
 
 const LANDSCAPE_SPOTS = {
   l1: [
-    { name: 'Bờ hồ, máy sát đất', pos: [0, 11], height: 2, aim: [0, 55, -480], canon: 'EF-S 18-55 ở 18mm · Av f/11 · ISO 100 · lấy nét ~8 m', iphone: '0.5× · chạm lấy nét vào giữa cảnh', why: ['Đá ven hồ thành tiền cảnh, núi là hậu cảnh: ảnh có ba lớp gần, giữa, xa.', 'Hạ máy thấp để tiền cảnh to và mép hồ rơi vào 1/3 dưới.'] },
-    { name: 'Đầu cầu gỗ', pos: [7, 6], height: 0, aim: [6, 18, -300], canon: 'EF-S 10-18 ở 10mm hoặc 18-55 ở 18mm · f/11 · ISO 100', iphone: '0.5×', why: ['Cầu gỗ là đường dẫn mắt người xem vào núi.', 'Đặt cầu lệch khỏi chính giữa một chút để bố cục bớt cứng.'] },
-    { name: 'Bờ trái nhìn chéo', pos: [-28, 10], height: 1, aim: [20, 40, -420], canon: '18-55 ở 24mm · f/9 · ISO 100', iphone: '1×', why: ['Góc chéo cho hàng thông ven hồ thành đường chéo trong khung.', 'Mặt hồ phẳng phản chiếu núi: thử đặt mép hồ đúng giữa nếu muốn ảnh đối xứng.'] },
+    { name: 'Bờ hồ, máy sát đất', pos: [0, 11], height: 2, aim: [0, 55, -480], canon: 'EF-S 18-55 ở 18mm · Av f/11 · ISO 100 · lấy nét ~8 m', iphone: '0.5× · chạm lấy nét vào giữa cảnh', apply: { canon: { lens: 'kit', focal: [18, 20], mode: 'Av', N: [11, 8], isoAuto: false, iso: 100, comp: 0, style: ['landscape', 'standard'] }, iphone: { zoom: [0.5, 1], mode: 'photo', comp: 0, style: ['standard', 'vibrant'] } }, why: ['Đá ven hồ thành tiền cảnh, núi là hậu cảnh: ảnh có ba lớp gần, giữa, xa.', 'Hạ máy thấp để tiền cảnh to và mép hồ rơi vào 1/3 dưới.'] },
+    { name: 'Đầu cầu gỗ', pos: [7, 6], height: 0, aim: [6, 18, -300], canon: 'EF-S 10-18 ở 10mm hoặc 18-55 ở 18mm · f/11 · ISO 100', iphone: '0.5×', apply: { canon: { lens: 'wide', focal: [10, 12, 14], mode: 'Av', N: [8, 11], isoAuto: false, iso: 100, comp: 0, style: ['landscape'] }, iphone: { zoom: 0.5, mode: 'photo', comp: 0 } }, why: ['Cầu gỗ là đường dẫn mắt người xem vào núi.', 'Đặt cầu lệch khỏi chính giữa một chút để bố cục bớt cứng.'] },
+    { name: 'Bờ trái nhìn chéo', pos: [-28, 10], height: 1, aim: [20, 40, -420], canon: '18-55 ở 24mm · f/9 · ISO 100', iphone: '1×', apply: { canon: { lens: 'kit', focal: [18, 21], mode: 'Av', N: [9, 11], isoAuto: false, iso: 100, comp: 0, style: ['landscape', 'standard'] }, iphone: { zoom: 1, mode: 'photo', comp: 0 } }, why: ['Góc chéo cho hàng thông ven hồ thành đường chéo trong khung.', 'Mặt hồ phẳng phản chiếu núi: thử đặt mép hồ đúng giữa nếu muốn ảnh đối xứng.'] },
   ],
   l2: [
-    { name: 'Bờ trái, chân máy', pos: [-30, 12], height: 0, aim: 'waterfall', canon: '55-250 ở 70–100mm · Tv 1″ · ND64 · ISO 100 · chân máy', iphone: '3× · Live: Phơi sáng dài · chân máy', why: ['Từ đây thác nằm gọn trong khung tele, không bị hàng cây che.', 'Đặt thác lệch về đường 1/3, chừa mặt hồ làm vùng nghỉ.'] },
-    { name: 'Bãi đá phía trước', pos: [-22, -6], height: 1, aim: 'waterfall', canon: '55-250 ở 55mm · Tv 2″ · ND64 · f/16 · ISO 100', iphone: '3× · Live: Phơi sáng dài', why: ['Quỳ thấp để đá ven hồ thành tiền cảnh cho dải nước.', 'Tốc độ 1–2 giây cho nước mượt mà vẫn giữ được vân nước.'] },
+    { name: 'Bờ phải, nhìn thẳng vào thác', pos: [70, -40], height: 0, aim: 'waterfall', canon: '55-250 ở 55–85mm · Tv 1″ · ND64 · ISO 100 · chân máy', iphone: '3× · Live: Phơi sáng dài · chân máy', tripod: true, poi: true, apply: { canon: { lens: 'tele', focal: [70, 55, 85], mode: 'Tv', t: [1, 0.8], nd: 6, isoAuto: false, iso: 100, comp: 0 }, iphone: { zoom: 3, mode: 'photo', liveLong: true, comp: 0 } }, why: ['Thác nằm trong khe đá quay về bờ phải: từ đây thấy dải nước dài nhất, ít bị vách che.', 'Tele vừa phải giữ cả mặt hồ, vách đá và núi: dải lụa trắng nằm trên đường 1/3.'] },
+    { name: 'Mép nước bờ phải, máy thấp', pos: [60, -40], height: 2, aim: 'waterfall', canon: '55-250 ở 55–70mm · Tv 2″ · ND64 · ISO 100 · chân máy', iphone: '3× · Live: Phơi sáng dài · chân máy', tripod: true, poi: true, apply: { canon: { lens: 'tele', focal: [55, 70, 60], mode: 'Tv', t: [2, 1.6], nd: 6, isoAuto: false, iso: 100, comp: 0 }, iphone: { zoom: 3, mode: 'photo', liveLong: true, comp: 0 } }, why: ['Hạ máy sát mặt nước: hồ phẳng thành vùng nghỉ phía dưới dải thác.', 'Tốc độ 1–2 giây cho nước mượt mà vẫn giữ được vân nước.'] },
   ],
   l3: [
-    { name: 'Đầu cầu cảng', pos: [-14, -4], height: 0, aim: 'sun', canon: '18-55 ở 18mm · Av f/8 · bù −1 EV · WB Bóng râm', iphone: '1× · kéo phơi sáng −0.7 · phong cách Ấm', why: ['Cầu cảng chạy thẳng về phía mặt trời: đường dẫn hoàn hảo.', 'Đặt chân trời ở 1/3 dưới để bầu trời màu cam chiếm phần lớn khung.'] },
-    { name: 'Mép nước, máy thấp', pos: [6, 3], height: 2, aim: 'sun', canon: '18-55 ở 24mm · f/8 · bù −1 EV · WB Trời mây', iphone: '0.5× · phơi sáng −1', why: ['Máy thấp bắt được bọt sóng và vệt nắng trên nước ở tiền cảnh.', 'Giữ máy thẳng: chân trời nghiêng là lỗi dễ thấy nhất trong ảnh biển.'] },
+    { name: 'Đầu cầu cảng', pos: [-14, -4], height: 0, aim: 'sun', canon: '18-55 ở 18mm · Av f/8 · bù −1 EV · WB Bóng râm', iphone: '1× · kéo phơi sáng −0.7 · phong cách Ấm', apply: { canon: { lens: 'kit', focal: [18, 22], mode: 'Av', N: 8, comp: [-1, -0.67], wb: ['shade', 'cloudy'], isoAuto: false, iso: 100 }, iphone: { zoom: 1, mode: 'photo', comp: [-0.67, -1], style: 'warm' } }, why: ['Cầu cảng chạy thẳng về phía mặt trời: đường dẫn hoàn hảo.', 'Đặt chân trời ở 1/3 dưới để bầu trời màu cam chiếm phần lớn khung.'] },
+    { name: 'Mép nước, máy thấp', pos: [6, 3], height: 2, aim: 'sun', canon: '18-55 ở 24mm · f/8 · bù −1 EV · WB Trời mây', iphone: '0.5× · phơi sáng −1', apply: { canon: { lens: 'kit', focal: [24, 20], mode: 'Av', N: 8, comp: -1, wb: ['cloudy', 'shade'], isoAuto: false, iso: 100 }, iphone: { zoom: 0.5, mode: 'photo', comp: -1, style: 'warm' } }, why: ['Máy thấp bắt được bọt sóng và vệt nắng trên nước ở tiền cảnh.', 'Giữ máy thẳng: chân trời nghiêng là lỗi dễ thấy nhất trong ảnh biển.'] },
   ],
   l4: [
-    { name: 'Mép vỉa hè phải', pos: [5.2, 6], height: 2, aim: [0, 1.6, -90], canon: '18-55 ở 18mm · M 4″ · f/11 · ISO 100 · chân máy', iphone: 'Ban đêm 10″ trên chân máy', why: ['Máy thấp gần mặt đường làm vệt đèn to và chạy thẳng vào điểm tụ.', 'Hàng đèn lồng tạo đường dẫn phía trên, vệt xe tạo đường dẫn phía dưới.'] },
-    { name: 'Giữa vỉa hè trái', pos: [-5.6, 10], height: 0, aim: [0, 2.5, -110], canon: '18-55 ở 24mm · M 6″ · f/13 · ISO 100', iphone: 'Ban đêm 10″ trên chân máy', why: ['Từ trên vỉa hè nhìn chéo con phố, cả hai chiều xe đều vào khung.', 'Chọn lúc vừa có xe đi qua mới bấm để vệt dài trọn khung.'] },
+    { name: 'Mép vỉa hè phải', pos: [5.2, 6], height: 2, aim: [0, 1.6, -90], canon: '18-55 ở 18mm · M 4″ · f/11 · ISO 100 · chân máy', iphone: 'Ban đêm 10″ trên chân máy', tripod: true, apply: { canon: { lens: 'kit', focal: 18, mode: 'M', t: [4, 5], N: 11, isoAuto: false, iso: 100 }, iphone: { zoom: 1, mode: 'night' } }, why: ['Máy thấp gần mặt đường làm vệt đèn to và chạy thẳng vào điểm tụ.', 'Hàng đèn lồng tạo đường dẫn phía trên, vệt xe tạo đường dẫn phía dưới.'] },
+    { name: 'Giữa vỉa hè trái', pos: [-5.6, 10], height: 0, aim: [0, 2.5, -110], canon: '18-55 ở 24mm · M 6″ · f/13 · ISO 100', iphone: 'Ban đêm 10″ trên chân máy', tripod: true, apply: { canon: { lens: 'kit', focal: [24, 20], mode: 'M', t: [6, 8], N: [13, 16], isoAuto: false, iso: 100 }, iphone: { zoom: 1, mode: 'night' } }, why: ['Từ trên vỉa hè nhìn chéo con phố, cả hai chiều xe đều vào khung.', 'Chọn lúc vừa có xe đi qua mới bấm để vệt dài trọn khung.'] },
   ],
 };
 
@@ -124,7 +124,7 @@ export function computeSpots(ctx) {
     const why = whyFor(st.id, c, S);
     const aimY = st.framing === 'full' || st.framing === 'env' ? chest.y - 0.35 : st.framing === 'head' ? head.y : head.y;
     return {
-      label: 'ABCDEF'[i], style: st.id, name: `${st.name} · ${HEIGHT_NAMES[c.height].toLowerCase()} · cách ${c.d.toFixed(1)} m`,
+      label: 'ABCDEF'[i], style: st.id, title: S.sunDir ? st.name : st.name.replace(', nắng xiên', ''), name: `${S.sunDir ? st.name : st.name.replace(', nắng xiên', '')} · ${HEIGHT_NAMES[c.height].toLowerCase()} · cách ${c.d.toFixed(1)} m`,
       pos: c.p, height: c.height, aim: new THREE.Vector3(head.x, aimY, head.z), place: st.place, framing: st.framing,
       fits: fitsLevel(st.id, obj),
       canon: settingsText('canon', st, S.id), iphone: settingsText('iphone', st, S.id),
@@ -175,6 +175,7 @@ function applyFor(st, sceneId) {
   return { canon: c, iphone: i };
 }
 
+const firstOf = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Array.isArray(v) ? v[0] : v]));
 function landscapeSpots(ctx, list) {
   const { scene: S } = ctx;
   return list.filter(sp => !S.walkable || S.walkable(sp.pos[0], sp.pos[1])).map((sp, i) => {
@@ -184,7 +185,8 @@ function landscapeSpots(ctx, list) {
     if (sp.aim === 'waterfall') aim = S.waterfall.clone();
     else if (sp.aim === 'sun') aim = new THREE.Vector3(p.x, HEIGHT_EYE[sp.height] + p.y, p.z).addScaledVector(S.sunDir, 1000).add(new THREE.Vector3(0, -S.sunDir.y * 1000 * 0.6, 0));
     else aim = new THREE.Vector3(...sp.aim);
-    return { label: 'ABCDEF'[i], name: `${sp.name} · ${HEIGHT_NAMES[sp.height].toLowerCase()}`, pos: p, height: sp.height, aim, canon: sp.canon, iphone: sp.iphone, why: sp.why, apply: null, place: 'aim', fits: true };
+    const apply = sp.apply ? { canon: firstOf(sp.apply.canon), iphone: firstOf(sp.apply.iphone) } : null;
+    return { label: 'ABCDEF'[i], style: 'view' + i, title: sp.name, poiX: sp.poi ? 1 / 3 : null, name: `${sp.name} · ${HEIGHT_NAMES[sp.height].toLowerCase()}`, pos: p, height: sp.height, aim, canon: sp.canon, iphone: sp.iphone, why: sp.why, apply, choices: sp.apply, tripod: !!sp.tripod, place: sp.poi ? 'poi' : 'aim', fits: true };
   });
 }
 

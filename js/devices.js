@@ -102,6 +102,11 @@ export function defaultSettings(devId) {
 
 // Optical description of the current setup: real focal length, sensor size and what it means in 35mm terms.
 export function optics(st) {
+  const o = opticsLandscape(st);
+  // held upright (portrait frame): the sensor's long side runs vertically
+  return st.vertical ? { ...o, sensorW: o.sensorH, sensorH: o.sensorW, aspect: 1 / o.aspect, vertical: true } : o;
+}
+function opticsLandscape(st) {
   const dev = DEVICES[st.dev];
   if (dev.kind === 'dslr') {
     const lens = dev.lenses.find(l => l.id === st.lens) || dev.lenses[0];
